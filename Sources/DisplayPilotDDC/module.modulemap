@@ -1,0 +1,4 @@
+module DisplayPilotDDC {
+    header "DisplayPilotDDC.h"
+    export *
+}
