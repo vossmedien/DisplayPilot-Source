@@ -64,3 +64,4 @@ extension WindowTabStripPanelController {
         return true
     }
 }
+

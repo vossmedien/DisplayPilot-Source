@@ -31,6 +31,7 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
     let selectionPanelCache: ScreenSelectionPanelCache
     var lifecycle: ExtensionLifecycleManager?
     var hotKeyServices: [HotKeyService] = []
+    var pausesAppShortcuts = false
     var hotKeyConfigurationSignature: String?
     var settingsCancellable: AnyCancellable?
     var settingsReconcileTask: Task<Void, Never>?

@@ -230,3 +230,4 @@ final class WindowDragSnapPreviewLabel: NSView {
         return [.font: font, .foregroundColor: textColor, .paragraphStyle: paragraph]
     }
 }
+

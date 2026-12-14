@@ -27,7 +27,22 @@ final class WindowDragSnapService {
     var eventTap: CFMachPort?
     var runLoopSource: CFRunLoopSource?
     var escapeEventWorker: InputEventTapWorker?
-    var dragStartLocation: CGPoint?
+    var dragStartLocation: CGPoint? {
+        didSet {
+            movementRetry?.cancel()
+            movementRetry = nil
+            moveConfirmed = false
+            movementExecutor.cancel()
+            movementChecks = 0
+            moveSource = nil
+        }
+    }
+    var moveSource: WindowActionTarget?
+    var moveConfirmed = false
+    var mouseDownTime: TimeInterval = 0
+    let movementExecutor = WindowDragMergeSnapshotExecutor()
+    var movementChecks = 0
+    var movementRetry: Task<Void, Never>?
     var dragDirectionTracker = WindowDragDirectionTracker()
     var dragStartVisibleFrame: CGRect?
     var currentTarget: WindowDragSnapTarget?

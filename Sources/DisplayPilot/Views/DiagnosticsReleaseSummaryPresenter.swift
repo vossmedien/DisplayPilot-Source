@@ -23,7 +23,7 @@ struct DiagnosticsReleaseSummaryPresenter {
         case "Developer ID Application identity missing", "Developer ID Application signing missing":
             return L10n.string(
                 "diagnostics.release.nextStep.developerID",
-                "Developer-ID-Application-Zertifikat mit Private Key in die Login-Keychain importieren oder in Xcode für das eigene Team erstellen."
+                "Developer-ID-Application-Zertifikat mit Private Key in die Login-Keychain importieren oder in Xcode für Team XXXXXXXXXX erstellen."
             )
         case "Notarization credentials missing":
             return L10n.string(

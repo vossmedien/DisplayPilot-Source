@@ -93,6 +93,12 @@ extension WindowSwitcherStore {
             return
         }
 
+        if let snap = action.snapAction, focuser is WindowSwitcherFocusService,
+           let recovery = windowLayoutStore.service as? WindowRecoveryService {
+            snapSelectedItem(item, action: action, snap: snap, recovery: recovery)
+            return
+        }
+
         if action == .focus {
             select(item)
             commitSelection()
@@ -151,7 +157,7 @@ extension WindowSwitcherStore {
         }
     }
 
-    private func actionMessage(action: WindowSwitcherAction, item: WindowSwitcherItem) -> String {
+    func actionMessage(action: WindowSwitcherAction, item: WindowSwitcherItem) -> String {
         switch action {
         case .focus:
             return L10n.format("windowSwitcher.action.focused", "Fokussiert: %@", item.displayTitle)
@@ -200,7 +206,7 @@ extension WindowSwitcherStore {
         L10n.format("windowSwitcher.savedPosition.name", "%@ Position", item.appName)
     }
 
-    private func diagnosticActionMessage(_ action: WindowSwitcherAction) -> String {
+    func diagnosticActionMessage(_ action: WindowSwitcherAction) -> String {
         L10n.format(
             "windowSwitcher.diagnostics.action",
             "Fensteraktion ausgeführt: %@.",

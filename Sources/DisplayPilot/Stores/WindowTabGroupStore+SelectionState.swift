@@ -59,3 +59,4 @@ extension WindowTabGroupStore {
         return await selectionTask.value
     }
 }
+

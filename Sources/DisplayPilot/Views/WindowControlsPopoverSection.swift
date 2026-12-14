@@ -26,7 +26,7 @@ struct WindowControlsPopoverSection: View {
                         items: displayTransferItems,
                         isDisabled: snapControlsDisabled
                     ) { item in
-                        windowLayoutStore.moveFocusedWindow(toDisplayID: item.displayKey)
+                        Task { _ = await windowLayoutStore.moveFocusedWindowAwaitingCompletion(toDisplayID: item.displayKey) }
                     }
                 }
 
@@ -121,7 +121,7 @@ struct WindowControlsPopoverSection: View {
                 Spacer()
 
                 Button {
-                    windowLayoutStore.snapFocusedWindow(.maximize)
+                    Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(.maximize) }
                 } label: {
                     Image(systemName: WindowSnapAction.maximize.symbolName)
                         .frame(width: 22, height: 20)
@@ -133,8 +133,8 @@ struct WindowControlsPopoverSection: View {
                 WindowSnapMoreMenu(
                     customPresets: windowLayoutStore.customSnapPresets,
                     isDisabled: snapControlsDisabled,
-                    onApplyAction: windowLayoutStore.snapFocusedWindow,
-                    onApplyPreset: windowLayoutStore.applyCustomSnapPreset,
+                    onApplyAction: { action in Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(action) } },
+                    onApplyPreset: { preset in Task { _ = await windowLayoutStore.applyCustomSnapPresetAwaitingCompletion(preset) } },
                     onCapturePreset: {
                         windowLayoutStore.captureFocusedWindowSnapPreset()
                     },
@@ -143,14 +143,14 @@ struct WindowControlsPopoverSection: View {
             }
 
             WindowSnapSpatialCanvas(isDisabled: snapControlsDisabled) { action in
-                windowLayoutStore.snapFocusedWindow(action)
+                Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(action) }
             }
         }
     }
 
     private var undoAction: some View {
         Button {
-            windowLayoutStore.undoLastFocusedWindowChange()
+            Task { _ = await windowLayoutStore.undoLastFocusedWindowChangeAwaitingCompletion() }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.uturn.backward")

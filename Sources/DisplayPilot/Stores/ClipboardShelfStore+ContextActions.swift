@@ -4,6 +4,15 @@ import ImageIO
 
 @MainActor
 extension ClipboardShelfStore {
+    /// A context menu belongs to the clicked entry, but acts on the whole
+    /// multi-selection when the clicked entry is part of it.
+    func contextItemIDs(for itemID: String) -> [String] {
+        let selected = isSelectingForDeletion
+            ? selectedDeletionItemIDs
+            : sequenceSelectionItemIDs
+        return selected.contains(itemID) ? selected : [itemID]
+    }
+
     func openPreview(itemID: String) {
         guard containsEntry(itemID) else { return }
         selectedItemID = itemID

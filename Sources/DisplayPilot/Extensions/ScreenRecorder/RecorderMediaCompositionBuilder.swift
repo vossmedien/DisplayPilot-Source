@@ -55,6 +55,7 @@ actor RecorderMediaCompositionBuilder {
         document: RecorderProjectDocument,
         bundleURL: URL,
         maximumRenderDimension: CGFloat? = nil,
+        maximumRenderWidth: CGFloat? = nil,
         maximumFramesPerSecond: Int? = nil,
         burnsInCaptions: Bool = false,
         purpose: RecorderMediaCompositionPurpose
@@ -164,7 +165,8 @@ actor RecorderMediaCompositionBuilder {
         let renderSize = Self.renderSize(
             sourceWidth: document.manifest.source.sourceWidth,
             sourceHeight: document.manifest.source.sourceHeight,
-            maximumDimension: maximumRenderDimension
+            maximumDimension: maximumRenderDimension,
+            maximumWidth: maximumRenderWidth
         )
         let duration = Self.time(durationMs)
         let videoComposition = makeVideoComposition(

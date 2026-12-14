@@ -11,13 +11,16 @@ protocol ClipboardCaptureSessioning: AnyObject {
 final class NativeClipboardCaptureSession: ClipboardCaptureSessioning {
     private let pipeline: ClipboardCapturePipeline
     private let intentMonitor: ClipboardCopyIntentMonitor
+    private let reader: NativeClipboardPasteboardReader
 
     init(
         pipeline: ClipboardCapturePipeline,
-        intentMonitor: ClipboardCopyIntentMonitor
+        intentMonitor: ClipboardCopyIntentMonitor,
+        reader: NativeClipboardPasteboardReader
     ) {
         self.pipeline = pipeline
         self.intentMonitor = intentMonitor
+        self.reader = reader
     }
 
     func start() async throws {
@@ -26,6 +29,7 @@ final class NativeClipboardCaptureSession: ClipboardCaptureSessioning {
     }
 
     func update(settings: ClipboardSettings) async {
+        reader.update(settings: settings)
         await pipeline.update(settings: settings)
     }
 
@@ -52,8 +56,9 @@ enum NativeClipboardCaptureSessionFactory {
             contextResolver: contextResolver
         )
         let ownBundleIdentifier = Bundle.main.bundleIdentifier
+        let reader = NativeClipboardPasteboardReader(skipsSelfWrites: true, settings: settings)
         let monitor = AdaptiveClipboardMonitor(
-            reader: NativeClipboardPasteboardReader(),
+            reader: reader,
             sourceResolver: sourceResolver,
             ownBundleIdentifier: ownBundleIdentifier,
             cutConfirmationHandler: { request in
@@ -76,6 +81,10 @@ enum NativeClipboardCaptureSessionFactory {
         let intentMonitor = ClipboardCopyIntentMonitor(sourceResolver: sourceResolver) { intent in
             await monitor.recordCopyIntent(intent)
         }
-        return NativeClipboardCaptureSession(pipeline: pipeline, intentMonitor: intentMonitor)
+        return NativeClipboardCaptureSession(
+            pipeline: pipeline,
+            intentMonitor: intentMonitor,
+            reader: reader
+        )
     }
 }

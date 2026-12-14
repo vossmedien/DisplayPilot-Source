@@ -33,17 +33,22 @@ extension WindowLayoutStore {
         isWorking = false
     }
 
-    func applyCustomSnapPreset(_ preset: WindowSnapPreset) {
+    @discardableResult
+    func applyCustomSnapPreset(_ preset: WindowSnapPreset) -> Bool {
         guard requireWindowManagementActionAccess() else {
-            return
+            return false
         }
         beginWork()
-        defer { refreshUndoState() }
+        defer {
+            isWorking = false
+            refreshUndoState()
+        }
 
         do {
             let result = try service.applyFocusedWindowSnapPreset(preset)
             if result.didApply {
                 lastMessage = result.message
+                return true
             } else {
                 lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
             }
@@ -51,7 +56,32 @@ extension WindowLayoutStore {
             lastError = error.localizedDescription
         }
 
-        isWorking = false
+        return false
+    }
+
+    func applyCustomSnapPresetAwaitingCompletion(_ preset: WindowSnapPreset) async -> Bool {
+        guard requireWindowManagementActionAccess() else { return false }
+        return await performFocusedAction { [self] in
+            do {
+                let result: WindowSnapPresetResult
+                if let recoveryService = service as? WindowRecoveryService {
+                    result = try await recoveryService.applyFocusedWindowSnapPresetAwaitingCompletion(preset)
+                } else {
+                    result = try service.applyFocusedWindowSnapPreset(preset)
+                }
+                guard !Task.isCancelled, canPerformWindowManagementActions else { return false }
+                guard result.didApply else {
+                    lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
+                    return false
+                }
+                lastMessage = result.message
+                return true
+            } catch {
+                guard !Task.isCancelled else { return false }
+                lastError = error.localizedDescription
+                return false
+            }
+        }
     }
 
     func removeCustomSnapPreset(_ preset: WindowSnapPreset) {

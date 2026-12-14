@@ -149,3 +149,4 @@ extension WindowTabGroupCoordinator {
         geometryPanelFrameUpdateCount = 0
     }
 }
+

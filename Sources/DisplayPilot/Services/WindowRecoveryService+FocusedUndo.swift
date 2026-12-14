@@ -3,7 +3,7 @@ import Foundation
 
 extension WindowRecoveryService {
     var canUndoFocusedWindowChange: Bool {
-        focusedWindowRestorePoint != nil
+        !focusedWindowRestorePoints.isEmpty
     }
 
     func undoLastFocusedWindowChange() throws -> WindowUndoResult {
@@ -11,18 +11,18 @@ extension WindowRecoveryService {
             throw WindowRecoveryError.accessibilityPermissionRequired
         }
 
-        guard let restorePoint = focusedWindowRestorePoint else {
+        guard let restorePoint = focusedWindowRestorePoints.last else {
             return WindowUndoResult(didRestore: false, missingWindow: false)
         }
 
         guard frame(of: restorePoint.window) != nil else {
-            focusedWindowRestorePoint = nil
+            focusedWindowRestorePoints.removeLast()
             return WindowUndoResult(didRestore: false, missingWindow: true)
         }
 
         let didRestore = apply(frame: restorePoint.originalFrame, to: restorePoint.window)
         if didRestore {
-            focusedWindowRestorePoint = nil
+            focusedWindowRestorePoints.removeLast()
         }
         return WindowUndoResult(didRestore: didRestore, missingWindow: false)
     }
@@ -36,9 +36,18 @@ extension WindowRecoveryService {
             return
         }
 
-        focusedWindowRestorePoint = WindowRestorePoint(
+        appendFocusedWindowRestorePoint(WindowRestorePoint(
             window: window,
             originalFrame: originalFrame
-        )
+        ))
+    }
+
+    func appendFocusedWindowRestorePoint(_ restorePoint: WindowRestorePoint) {
+        focusedWindowRestorePoints.append(restorePoint)
+        if focusedWindowRestorePoints.count > Self.maximumFocusedWindowRestorePoints {
+            focusedWindowRestorePoints.removeFirst(
+                focusedWindowRestorePoints.count - Self.maximumFocusedWindowRestorePoints
+            )
+        }
     }
 }

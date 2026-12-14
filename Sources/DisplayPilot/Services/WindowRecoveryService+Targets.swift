@@ -167,26 +167,33 @@ extension WindowRecoveryService {
     }
 
     func canUndoWindowChange(for target: WindowActionTarget) -> Bool {
-        guard let restoreTarget = focusedWindowRestorePoint?.target else { return false }
-        return restoreTarget.windowID == target.windowID &&
-            restoreTarget.processIdentifier == target.processIdentifier &&
-            restoreTarget.processGeneration == target.processGeneration
+        guard let resolved = WindowTargetResolver.revalidate(target) else { return false }
+        return lastRestorePoint(for: resolved) != nil
+    }
+
+    private func lastRestorePoint(for resolved: ResolvedWindowActionTarget) -> WindowRestorePoint? {
+        focusedWindowRestorePoints.last { point in
+            // A focused command and an explicit HUD target may refer to the same AX object.
+            guard let stored = point.target else { return CFEqual(point.window, resolved.window) }
+            return stored.windowID == resolved.target.windowID &&
+                stored.processIdentifier == resolved.target.processIdentifier &&
+                stored.processGeneration == resolved.target.processGeneration
+        }
     }
 
     func undoLastWindowChange(for target: WindowActionTarget) async throws -> WindowUndoResult {
         guard isAccessibilityTrusted(prompt: true) else {
             throw WindowRecoveryError.accessibilityPermissionRequired
         }
-        guard canUndoWindowChange(for: target),
-              let restorePoint = focusedWindowRestorePoint
-        else { return WindowUndoResult(didRestore: false, missingWindow: false) }
         guard let resolved = WindowTargetResolver.revalidate(target) else {
-            focusedWindowRestorePoint = nil
             return WindowUndoResult(didRestore: false, missingWindow: true)
+        }
+        guard let restorePoint = lastRestorePoint(for: resolved) else {
+            return WindowUndoResult(didRestore: false, missingWindow: false)
         }
 
         let didRestore = await applyStable(frame: restorePoint.originalFrame, to: resolved.window)
-        if didRestore { focusedWindowRestorePoint = nil }
+        if didRestore { focusedWindowRestorePoints.removeAll { $0.id == restorePoint.id } }
         return WindowUndoResult(didRestore: didRestore, missingWindow: false)
     }
 
@@ -209,11 +216,11 @@ extension WindowRecoveryService {
         didMove: Bool
     ) {
         guard didMove else { return }
-        focusedWindowRestorePoint = WindowRestorePoint(
+        appendFocusedWindowRestorePoint(WindowRestorePoint(
             window: resolved.window,
             originalFrame: originalFrame,
             target: resolved.target
-        )
+        ))
     }
 
     private static func sameTargetSpace(

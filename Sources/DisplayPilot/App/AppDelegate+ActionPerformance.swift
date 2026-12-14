@@ -218,17 +218,6 @@ extension AppDelegate {
             return .success(L10n.string("actions.copy.started", "Ergebnis wird kopiert."))
         }
     }
-    private func runAutomationAction(ruleID: String) -> DisplayPilotActionResult {
-        guard let rule = automationStore.rule(withID: ruleID), let context = automationContext() else {
-            return .failure(L10n.string("actions.automation.notFound", "Automation nicht gefunden."))
-        }
-        let succeeded = automationStore.run(rules: [rule], context: context) { names in
-            L10n.format("actions.automation.ran", "%@ ausgeführt.", names.joined(separator: ", "))
-        }
-        return succeeded
-            ? .success(automationStore.lastMessage ?? rule.name)
-            : .failure(automationStore.lastError ?? L10n.string("actions.automation.failed", "Automation ist fehlgeschlagen."))
-    }
 
     private func presentationModeResultTitle(isActive: Bool) -> String {
         isActive

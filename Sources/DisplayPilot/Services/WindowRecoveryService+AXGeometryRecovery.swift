@@ -88,20 +88,22 @@ extension WindowRecoveryService {
     func attemptZoomStateRecovery(
         on window: AXUIElement,
         from initialFrame: CGRect
-    ) -> Bool {
+    ) async -> Bool {
         guard performSupportedZoomAction(on: window) else { return false }
-        return waitForGeometryTransition(on: window, from: initialFrame)
+        return await waitForGeometryTransition(on: window, from: initialFrame)
     }
 
     func restorePreRecoveryGeometry(
         _ originalFrame: CGRect,
         on window: AXUIElement,
         geometries: [WindowDragSnapScreenGeometry]
-    ) {
+    ) async {
+        guard !Task.isCancelled else { return }
         let recoveryFrame = frame(of: window)
         if performSupportedZoomAction(on: window), let recoveryFrame {
-            _ = waitForGeometryTransition(on: window, from: recoveryFrame)
+            _ = await waitForGeometryTransition(on: window, from: recoveryFrame)
         }
+        guard !Task.isCancelled else { return }
         _ = applyFrameUntilObserved(
             originalFrame,
             to: window,
@@ -137,14 +139,18 @@ extension WindowRecoveryService {
     func waitForGeometryTransition(
         on window: AXUIElement,
         from initialFrame: CGRect
-    ) -> Bool {
+    ) async -> Bool {
         let startedAt = CFAbsoluteTimeGetCurrent()
         var lastFrame = initialFrame
         var observedChange = false
         var stableSamples = 0
 
         for _ in 0..<AXGeometryRecoveryPolicy.transitionPollAttempts {
-            Thread.sleep(forTimeInterval: AXGeometryRecoveryPolicy.transitionPollInterval)
+            do {
+                try await Task.sleep(for: AXGeometryRecoveryPolicy.transitionPollDuration)
+            } catch {
+                return false
+            }
             guard let currentFrame = frame(of: window) else { continue }
 
             if !Self.framesMatch(

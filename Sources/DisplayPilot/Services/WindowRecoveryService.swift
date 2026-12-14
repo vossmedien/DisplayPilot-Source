@@ -46,6 +46,7 @@ final class WindowRecoveryService {
     }
 
     struct WindowRestorePoint {
+        let id = UUID()
         let window: AXUIElement
         let originalFrame: CGRect
         let target: WindowActionTarget?
@@ -64,7 +65,11 @@ final class WindowRecoveryService {
     let settingsStore: DisplayPilotSettingsStore
     let windowSpaceController: any WindowSpaceControlling
     var restorePoints: [WindowRestorePoint] = []
-    var focusedWindowRestorePoint: WindowRestorePoint?
+    // Keep the last few explicit window operations. A single restore point made
+    // Undo stop after one snap, even when the user had made several deliberate
+    // changes to the same window.
+    var focusedWindowRestorePoints: [WindowRestorePoint] = []
+    static let maximumFocusedWindowRestorePoints = 20
     private(set) var preparedFocusedApplicationPID: Int32?
     var preparedFocusedWindow: PreparedFocusedWindow?
 

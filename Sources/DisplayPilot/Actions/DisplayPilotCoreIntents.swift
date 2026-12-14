@@ -104,7 +104,7 @@ struct DisplayPilotSnapFocusedWindowIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        try await performDisplayPilotCoreIntent(.snapFocusedWindow(arrangement.action))
+        try await performDisplayPilotCoreIntent(.snapFocusedWindow(arrangement.action), waitsForCompletion: true)
     }
 }
 

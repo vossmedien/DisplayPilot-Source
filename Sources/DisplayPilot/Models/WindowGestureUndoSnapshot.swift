@@ -4,6 +4,8 @@ import CoreGraphics
 /// of the later live geometry used to place or revalidate the drag target.
 struct WindowGestureUndoSnapshot: Equatable, Sendable {
     let target: WindowActionTarget
+    // A cached group can identify the window, but not where this drag began.
+    var hasLiveFrame = true
 
     func frame(for liveTarget: WindowActionTarget) -> CGRect? {
         guard WindowTargetResolver.stableIdentityMatches(

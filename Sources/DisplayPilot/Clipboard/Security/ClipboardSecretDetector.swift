@@ -1,6 +1,7 @@
 import Foundation
 
 struct ClipboardSecretDetector: Sendable {
+    private static let maximumScannedCharacters = 128 * 1_024
     private static let tokenPatterns = [
         ClipboardSecretPattern(identifier: "aws-access-key", expression: #"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#),
         ClipboardSecretPattern(identifier: "github-token", expression: #"\bgh[pousr]_[A-Za-z0-9]{30,}\b"#),
@@ -23,7 +24,7 @@ struct ClipboardSecretDetector: Sendable {
         ClipboardSecretPattern(identifier: "jwt", expression: #"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"#),
         ClipboardSecretPattern(
             identifier: "labeled-credential",
-            expression: #"(?i)(?<![A-Za-z0-9])(?:password|passwd|api[_ -]?key|secret[_ -]?key|client[_ -]?secret|token|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token)\b[\"']?\s*[:=]\s*[\"']?[^\s\"',;&]{6,}"#
+            expression: #"(?i)(?<![A-Za-z0-9])(?:[A-Za-z0-9]+_)*(?:password|passwd|api[_ -]?key|secret[_ -]?key|client[_ -]?secret|token|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token)\b\s*[:=]\s*[\"']?[^\s\"',;&]{6,}"#
         )
     ]
     private static let compiledTokenPatterns = tokenPatterns.compactMap {
@@ -39,16 +40,13 @@ struct ClipboardSecretDetector: Sendable {
         pattern: #"(?<![\p{L}\p{N}_#-])\p{Nd}[\p{Nd} -]*\p{Nd}(?![\p{L}\p{N}_-])"#
     )
 
-    func containsLikelySecret(in sample: String) -> Bool {
-        // Preserve token and URL boundaries. Capture enforces the configured limit
-        // first. Other callers must not treat unscannable input as safe.
-        guard sample.utf8.count <= ClipboardSettings.maximumAllowedTextBytes else { return true }
+    func containsLikelySecret(in text: String) -> Bool {
+        let sample = boundedSample(text)
         let lowercase = sample.lowercased()
-        let pemLabels = [
-            "private key", "rsa private key", "ec private key", "openssh private key",
-            "encrypted private key", "dsa private key"
-        ]
-        if pemLabels.contains(where: { lowercase.contains("-----begin \($0)-----") }) {
+        if lowercase.contains("-----begin private key-----") ||
+            lowercase.contains("-----begin rsa private key-----") ||
+            lowercase.contains("-----begin ec private key-----") ||
+            lowercase.contains("-----begin openssh private key-----") {
             return true
         }
 
@@ -91,6 +89,12 @@ struct ClipboardSecretDetector: Sendable {
         guard let expression = Self.softWrappedTokenLineBreak else { return value }
         let range = NSRange(value.startIndex..<value.endIndex, in: value)
         return expression.stringByReplacingMatches(in: value, range: range, withTemplate: "")
+    }
+
+    private func boundedSample(_ text: String) -> String {
+        guard text.count > Self.maximumScannedCharacters else { return text }
+        let half = Self.maximumScannedCharacters / 2
+        return String(text.prefix(half)) + "\n" + String(text.suffix(half))
     }
 
     private func containsPaymentCardNumber(in text: String) -> Bool {

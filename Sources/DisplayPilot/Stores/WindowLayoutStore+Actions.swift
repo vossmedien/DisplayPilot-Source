@@ -35,37 +35,22 @@ extension WindowLayoutStore {
         return restore(snapshot: snapshot)
     }
 
-    func restoreSnapshotAwaitingCompletion(
-        withID id: String,
-        displaySnapshot: DisplaySnapshot? = nil
-    ) async -> Bool {
-        guard requireWindowLayoutActionAccess() else {
-            return false
-        }
-        guard let snapshot = snapshot(withID: id) else {
-            lastError = L10n.string("windows.layout.notFound", "Fensterlayout nicht gefunden.")
-            return false
-        }
-
-        selectedSnapshotID = snapshot.id
-        persist()
-        if let displaySnapshot {
-            bindSnapshot(snapshot.id, to: displaySnapshot)
-        }
-        return await restoreAwaitingCompletion(snapshot: snapshot)
-    }
-
-    func snapFocusedWindow(_ action: WindowSnapAction) {
+    @discardableResult
+    func snapFocusedWindow(_ action: WindowSnapAction) -> Bool {
         guard requireWindowManagementActionAccess() else {
-            return
+            return false
         }
         beginWork()
-        defer { refreshUndoState() }
+        defer {
+            isWorking = false
+            refreshUndoState()
+        }
 
         do {
             let result = try service.snapFocusedWindow(action)
             if result.didMove {
                 lastMessage = result.message
+                return true
             } else {
                 lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
             }
@@ -73,20 +58,50 @@ extension WindowLayoutStore {
             lastError = error.localizedDescription
         }
 
-        isWorking = false
+        return false
     }
 
-    func moveFocusedWindow(toDisplayID displayID: String) {
+    func snapFocusedWindowAwaitingCompletion(_ action: WindowSnapAction) async -> Bool {
+        guard requireWindowManagementActionAccess() else { return false }
+        return await performFocusedAction { [self] in
+            do {
+                let result: WindowSnapResult
+                if let recoveryService = service as? WindowRecoveryService {
+                    result = try await recoveryService.snapFocusedWindowAwaitingCompletion(action)
+                } else {
+                    result = try service.snapFocusedWindow(action)
+                }
+                guard !Task.isCancelled, canPerformWindowManagementActions else { return false }
+                guard result.didMove else {
+                    lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
+                    return false
+                }
+                lastMessage = result.message
+                return true
+            } catch {
+                guard !Task.isCancelled else { return false }
+                lastError = error.localizedDescription
+                return false
+            }
+        }
+    }
+
+    @discardableResult
+    func moveFocusedWindow(toDisplayID displayID: String) -> Bool {
         guard requireWindowManagementActionAccess() else {
-            return
+            return false
         }
         beginWork()
-        defer { refreshUndoState() }
+        defer {
+            isWorking = false
+            refreshUndoState()
+        }
 
         do {
             let result = try service.moveFocusedWindow(toDisplayID: displayID)
             if result.didMove {
                 lastMessage = result.message
+                return true
             } else {
                 lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
             }
@@ -94,7 +109,32 @@ extension WindowLayoutStore {
             lastError = error.localizedDescription
         }
 
-        isWorking = false
+        return false
+    }
+
+    func moveFocusedWindowAwaitingCompletion(toDisplayID displayID: String) async -> Bool {
+        guard requireWindowManagementActionAccess() else { return false }
+        return await performFocusedAction { [self] in
+            do {
+                let result: WindowMoveResult
+                if let recoveryService = service as? WindowRecoveryService {
+                    result = try await recoveryService.moveFocusedWindowAwaitingCompletion(toDisplayID: displayID)
+                } else {
+                    result = try service.moveFocusedWindow(toDisplayID: displayID)
+                }
+                guard !Task.isCancelled, canPerformWindowManagementActions else { return false }
+                guard result.didMove else {
+                    lastError = WindowRecoveryError.geometryNotApplied.localizedDescription
+                    return false
+                }
+                lastMessage = result.message
+                return true
+            } catch {
+                guard !Task.isCancelled else { return false }
+                lastError = error.localizedDescription
+                return false
+            }
+        }
     }
 
     func moveFocusedWindow(toSpace reference: WindowSpaceReference) {
@@ -122,21 +162,60 @@ extension WindowLayoutStore {
         isWorking = false
     }
 
-    func undoLastFocusedWindowChange() {
+    @discardableResult
+    func undoLastFocusedWindowChange() -> Bool {
         guard canUndoFocusedWindowChange,
               requireWindowManagementActionAccess()
-        else { return }
+        else { return false }
         beginWork()
-        defer { refreshUndoState() }
+        defer {
+            isWorking = false
+            refreshUndoState()
+        }
 
         do {
             let result = try service.undoLastFocusedWindowChange()
-            lastMessage = result.message
+            if result.didRestore {
+                lastMessage = result.message
+                return true
+            }
+            lastError = result.missingWindow
+                ? L10n.string("windows.undo.missing", "Das Fenster ist nicht mehr verfügbar.")
+                : WindowRecoveryError.geometryNotApplied.localizedDescription
         } catch {
             lastError = error.localizedDescription
         }
 
-        isWorking = false
+        return false
+    }
+
+    func undoLastFocusedWindowChangeAwaitingCompletion() async -> Bool {
+        guard canUndoFocusedWindowChange,
+              requireWindowManagementActionAccess()
+        else { return false }
+        return await performFocusedAction { [self] in
+            do {
+                let result: WindowUndoResult
+                if let recoveryService = service as? WindowRecoveryService {
+                    result = try await recoveryService.undoLastFocusedWindowChangeAwaitingCompletion()
+                } else {
+                    result = try service.undoLastFocusedWindowChange()
+                }
+                guard !Task.isCancelled, canPerformWindowManagementActions else { return false }
+                guard result.didRestore else {
+                    lastError = result.missingWindow
+                        ? L10n.string("windows.undo.missing", "Das Fenster ist nicht mehr verfügbar.")
+                        : WindowRecoveryError.geometryNotApplied.localizedDescription
+                    return false
+                }
+                lastMessage = result.message
+                return true
+            } catch {
+                guard !Task.isCancelled else { return false }
+                lastError = error.localizedDescription
+                return false
+            }
+        }
     }
 
 }

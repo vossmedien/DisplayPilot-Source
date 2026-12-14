@@ -87,3 +87,4 @@ struct SafeCommandCalculator: Sendable {
         return result
     }
 }
+

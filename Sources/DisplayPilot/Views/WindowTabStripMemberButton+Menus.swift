@@ -40,3 +40,4 @@ extension WindowTabStripMemberButton {
         return item
     }
 }
+

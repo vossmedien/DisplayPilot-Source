@@ -2,6 +2,8 @@ import Foundation
 
 extension AppDelegate {
     func suspendSessionActionSurfaces() {
+        fullscreenCheck?.cancel()
+        DiagnosticsEventStore.shared.clearActivities()
         ImageReferenceCoordinator.shared.closeAll()
         ImageActionsCoordinator.shared.cancel()
         ProjectAssetPanelCoordinator.shared.close()
@@ -31,6 +33,7 @@ extension AppDelegate {
 
     func resumeSessionActionSurfaces() {
         guard commercialProductActionsAllowed else { return }
+        refreshWindowExceptions()
         configureHotKeys()
         configureAutomationHotKeys()
         configureFocusedMediaKeys()

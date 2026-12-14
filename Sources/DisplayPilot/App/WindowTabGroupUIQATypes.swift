@@ -107,3 +107,4 @@ struct WindowTabGroupLayoutUIQAReceipt: Codable {
     let tabStripFrame: CodableRect?
     let members: [WindowTabGroupUIQAMemberState]
 }
+

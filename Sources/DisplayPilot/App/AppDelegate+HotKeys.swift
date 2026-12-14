@@ -11,7 +11,7 @@ extension AppDelegate {
         commandPaletteHotKeyService?.unregister()
         quickPanelHotKeyService?.unregister()
 
-        guard allowsSessionSensitiveActions else { return }
+        guard allowsSessionSensitiveActions, !foregroundPause.blocksShortcuts else { return }
         guard requireCommercialProductAccess(presentLicense: false) else { return }
 
         let displayToggleHotKeyService = HotKeyService(
@@ -154,7 +154,7 @@ extension AppDelegate {
         automationHotKeyServices.forEach { $0.unregister() }
         automationHotKeyServices.removeAll()
 
-        guard allowsSessionSensitiveActions else { return }
+        guard allowsSessionSensitiveActions, !foregroundPause.blocksShortcuts else { return }
         guard requireCommercialProductAccess(presentLicense: false) else { return }
         guard isCoreFeatureEnabled(.automation) else { return }
 

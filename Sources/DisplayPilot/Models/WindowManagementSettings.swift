@@ -11,6 +11,7 @@ struct WindowManagementSettings: Codable, Equatable, Sendable {
     static let minimumDragToEdgeActivationDelay = 0.30
     static let maximumDragToEdgeActivationDelay = 1.50
 
+    var exceptions = WindowAppExceptions()
     var usesSnapSpacing: Bool
     var snapSpacing: Double
     var customSnapPresets: [WindowSnapPreset]
@@ -92,7 +93,7 @@ struct WindowManagementSettings: Codable, Equatable, Sendable {
     }
 
     func normalized() -> WindowManagementSettings {
-        WindowManagementSettings(
+        var result = WindowManagementSettings(
             usesSnapSpacing: usesSnapSpacing,
             snapSpacing: min(max(snapSpacing, 0), Self.maximumSnapSpacing),
             customSnapPresets: Self.normalizedCustomSnapPresets(customSnapPresets),
@@ -113,6 +114,8 @@ struct WindowManagementSettings: Codable, Equatable, Sendable {
             capturesManualWindowTabGroupFrame: capturesManualWindowTabGroupFrame,
             windowTabGroups: Self.normalizedWindowTabGroups(windowTabGroups)
         )
+        result.exceptions = exceptions.normalized()
+        return result
     }
 
     private static func normalizedWindowTabGroups(_ groups: [WindowTabGroup]) -> [WindowTabGroup] {
@@ -162,6 +165,7 @@ struct WindowManagementSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
+        case exceptions
         case usesSnapSpacing
         case snapSpacing
         case customSnapPresets
@@ -221,5 +225,6 @@ struct WindowManagementSettings: Codable, Equatable, Sendable {
             ) ?? true,
             windowTabGroups: try container.decodeIfPresent([WindowTabGroup].self, forKey: .windowTabGroups) ?? []
         )
+        exceptions = try container.decodeIfPresent(WindowAppExceptions.self, forKey: .exceptions) ?? .init()
     }
 }

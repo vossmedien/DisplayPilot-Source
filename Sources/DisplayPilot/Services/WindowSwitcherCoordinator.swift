@@ -16,6 +16,12 @@ final class WindowSwitcherCoordinator {
     let altTabManager: AltTabManaging
     private let runtimeAccessProvider: @MainActor () -> Bool
     private let onSelectionFocused: ((WindowSwitcherItem) -> Void)?
+    var pausesAppShortcuts = false {
+        didSet {
+            guard oldValue != pausesAppShortcuts, !cancellables.isEmpty else { return }
+            apply(settingsStore.settings.windowSwitcher)
+        }
+    }
     private var cancellables: Set<AnyCancellable> = []
     private var warmUpTask: Task<Void, Never>?
     var windowActivityObservationTasks: [Task<Void, Never>] = []
@@ -77,8 +83,6 @@ final class WindowSwitcherCoordinator {
                 self?.keyboardService.setOverlayPresented(isPresented)
             }
             .store(in: &cancellables)
-
-        reconcileWindowActivityObservation(for: settingsStore.settings.windowSwitcher)
     }
 
     func stop() {
@@ -219,7 +223,7 @@ final class WindowSwitcherCoordinator {
     }
 
     private func canRun(_ settings: WindowSwitcherSettings) -> Bool {
-        !isSessionSecuritySuspended && settings.isEnabled && runtimeAccessProvider()
+        !pausesAppShortcuts && !isSessionSecuritySuspended && settings.isEnabled && runtimeAccessProvider()
     }
 
     private func stopRuntimeResources() {

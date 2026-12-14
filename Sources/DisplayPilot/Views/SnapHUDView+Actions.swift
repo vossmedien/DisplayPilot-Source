@@ -5,7 +5,7 @@ extension SnapHUDView {
         if let onSnapTarget {
             onSnapTarget(action)
         } else {
-            windowLayoutStore.snapFocusedWindow(action)
+            Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(action) }
             onClose()
         }
     }
@@ -14,7 +14,7 @@ extension SnapHUDView {
         if let onApplyTargetPreset {
             onApplyTargetPreset(preset)
         } else {
-            windowLayoutStore.applyCustomSnapPreset(preset)
+            Task { _ = await windowLayoutStore.applyCustomSnapPresetAwaitingCompletion(preset) }
             onClose()
         }
     }

@@ -39,7 +39,7 @@ actor RecorderGIFExportService {
         let rendered = try await compositionBuilder.build(
             document: document,
             bundleURL: bundleURL,
-            maximumRenderDimension: CGFloat(plan.settings.width),
+            maximumRenderWidth: CGFloat(plan.settings.width),
             maximumFramesPerSecond: plan.settings.framesPerSecond,
             purpose: .offlineRender
         )

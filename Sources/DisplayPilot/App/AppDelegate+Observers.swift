@@ -169,6 +169,7 @@ extension AppDelegate {
                     as? NSRunningApplication)?.bundleIdentifier
                 DispatchQueue.main.async { [weak self] in
                     guard self?.allowsSessionSensitiveActions == true else { return }
+                    self?.refreshWindowExceptions()
                     self?.container.adaptiveDisplayStore.handleFrontmostApplication(bundleIdentifier)
                 }
             }
@@ -193,6 +194,12 @@ extension AppDelegate {
     }
 
     func observeWindowManagementChanges() {
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.refreshWindowExceptions() }
+            }
+            .store(in: &cancellables)
+        refreshWindowExceptions()
         container.settingsStore.$settings
             .map { settings in
                 var configuration = settings.windowManagement
@@ -206,6 +213,7 @@ extension AppDelegate {
             .dropFirst()
             .sink { [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
+                    self?.refreshWindowExceptions()
                     self?.configureHotKeys()
                     self?.configureWindowDragSnap()
                     self?.configureWindowTabGroups()

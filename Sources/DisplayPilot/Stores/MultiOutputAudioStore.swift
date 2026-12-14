@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 
 /// Plays the system audio through several connected outputs at once (e.g.
-/// internal speakers, monitors, Bluetooth speaker) with a real delay and volume per
+/// MacBook, LG, PMO, Bluetooth speaker) with a real delay and volume per
 /// device. The macOS default output stays untouched.
 @MainActor
 final class MultiOutputAudioStore: ObservableObject {

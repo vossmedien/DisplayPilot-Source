@@ -26,3 +26,4 @@ enum WindowTabStripPanelLayering: Equatable {
             : .relativeToForeignWindow
     }
 }
+

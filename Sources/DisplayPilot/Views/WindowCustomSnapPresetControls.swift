@@ -95,7 +95,7 @@ private struct WindowCustomSnapPresetRow: View {
 
             if allowsWindowManagementActions {
                 Button {
-                    windowLayoutStore.applyCustomSnapPreset(preset)
+                    Task { _ = await windowLayoutStore.applyCustomSnapPresetAwaitingCompletion(preset) }
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .frame(width: 22, height: 20)

@@ -22,7 +22,7 @@ extension WindowLayoutSettingsSection {
                 WindowSnapActionPalette(
                     isDisabled: windowLayoutStore.isWorking || !hasFocusedWindowTarget
                 ) { action in
-                    windowLayoutStore.snapFocusedWindow(action)
+                    Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(action) }
                 }
 
                 WindowSnapGridPicker(
@@ -30,7 +30,7 @@ extension WindowLayoutSettingsSection {
                     areaPresets: WindowSnapGridPreset.defaultThreeByThreeAreas,
                     isDisabled: windowLayoutStore.isWorking || !hasFocusedWindowTarget
                 ) { gridPreset in
-                    windowLayoutStore.applyCustomSnapPreset(gridPreset.preset)
+                    Task { _ = await windowLayoutStore.applyCustomSnapPresetAwaitingCompletion(gridPreset.preset) }
                 }
             }
 
@@ -85,9 +85,9 @@ extension WindowLayoutSettingsSection {
     private func performFocusedWindowTool(_ action: FocusedWindowToolAction) {
         switch action.kind {
         case .snap(let snapAction):
-            windowLayoutStore.snapFocusedWindow(snapAction)
+            Task { _ = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(snapAction) }
         case .undoLastChange:
-            windowLayoutStore.undoLastFocusedWindowChange()
+            Task { _ = await windowLayoutStore.undoLastFocusedWindowChangeAwaitingCompletion() }
         }
     }
 }

@@ -80,4 +80,41 @@ extension WindowDragSnapService {
         // Disable notifications must still reach the pointer tap's recovery.
         return type == .leftMouseDragged || type == .leftMouseUp || type == .flagsChanged
     }
+
+    func cancelDragWithEscape() {
+        guard dragStartLocation != nil || eventTapState.inputSnapshot().isPointerGestureActive else { return }
+        // Run synchronously on the tap's main run loop, before a following
+        // mouse-up can validate the old dwell or queued drags can reopen it.
+        cancelInterruptedGesture()
+    }
+
+    func cancelInterruptedGesture() {
+        dragCompletionTask?.cancel()
+        dragCompletionTask = nil
+        interactiveHUDTargetPrewarmTask?.cancel()
+        interactiveHUDTargetPrewarmTask = nil
+        if isShakeHUDActive {
+            WindowActionTargetPresentationRouter.shared.cancelInteractive()
+        }
+        dragStartLocation = nil
+        dragDirectionTracker.reset()
+        dragStartVisibleFrame = nil
+        resetDragSnapActivation()
+        pendingModifierTarget = nil
+        pendingGestureTarget = nil
+        pendingGestureUndoSnapshot = nil
+        pendingDragTarget = nil
+        shakeRecognizer.reset()
+        isShakeHUDActive = false
+        pendingGestureArmAttempted = false
+        receivedGestureDrag = false
+        resetWindowTabGroupMerge()
+        cancelWindowTabGroupMergeSnapshot()
+        overlayController.hide()
+        windowTabGroupDragTracker?.cancelNativeDrag()
+        isWindowTabStripGesture = false
+        hasStartedWindowTabGroupNativeDrag = false
+        eventTapState.reset()
+        eventDeliveryQueue.reset()
+    }
 }

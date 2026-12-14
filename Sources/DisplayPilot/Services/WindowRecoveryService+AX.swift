@@ -31,59 +31,36 @@ extension WindowRecoveryService {
     func apply(frame proposedFrame: CGRect, to window: AXUIElement) -> Bool {
         let targetFrame = Self.pixelAlignedFrame(proposedFrame)
         let geometries = WindowDragSnapScreenGeometry.current()
-        let originalFrame = frame(of: window)
         AXUIElementSetMessagingTimeout(window, 0.2)
+        // Synchronous layout and recovery commands may only confirm a direct write.
+        // Never start an animation that cannot be observed by their caller.
+        return applyFrameUntilObserved(targetFrame, to: window, geometries: geometries)
+    }
 
-        if applyFrameUntilObserved(
-            targetFrame,
-            to: window,
-            geometries: geometries
-        ) {
-            return true
-        }
-
-        guard let originalFrame,
-              let rejectedFrame = frame(of: window)
+    /// Explicit focused-window commands may recover from ignored AX writes.
+    /// Dragging and tab switching must never trigger the native zoom button.
+    func applyFocusedFrame(_ frame: CGRect, to window: AXUIElement) async -> Bool {
+        guard let originalFrame = self.frame(of: window) else { return false }
+        let targetFrame = Self.pixelAlignedFrame(frame)
+        if await applyStable(frame: targetFrame, to: window) { return true }
+        guard !Task.isCancelled,
+              let rejectedFrame = self.frame(of: window),
+              Self.framesMatch(rejectedFrame, originalFrame, tolerance: AXGeometryRecoveryPolicy.writeTolerance)
         else { return false }
-        let sizeWriteWasIgnored = Self.sizesMatch(
-            rejectedFrame.size,
-            originalFrame.size,
-            tolerance: AXGeometryRecoveryPolicy.writeTolerance
-        )
-        let positionWriteWasIgnored = Self.positionsMatch(
-            rejectedFrame.origin,
-            originalFrame.origin,
-            tolerance: AXGeometryRecoveryPolicy.writeTolerance
-        )
-        let targetRequiresSizeChange = !Self.sizesMatch(
-            rejectedFrame.size,
-            targetFrame.size,
-            tolerance: AXGeometryRecoveryPolicy.writeTolerance
-        )
-        let targetRequiresPositionChange = !Self.positionsMatch(
-            rejectedFrame.origin,
-            targetFrame.origin,
-            tolerance: AXGeometryRecoveryPolicy.writeTolerance
-        )
-        guard (sizeWriteWasIgnored && targetRequiresSizeChange) ||
-                (positionWriteWasIgnored && targetRequiresPositionChange)
-        else { return false }
+        guard !Self.framesMatch(rejectedFrame, targetFrame, tolerance: AXGeometryRecoveryPolicy.writeTolerance)
+        else { return true }
 
         DisplayPilotLog.windows.info(
             "AX geometry write was ignored; attempting native zoom-state recovery"
         )
-        guard attemptZoomStateRecovery(on: window, from: rejectedFrame) else {
+        guard await attemptZoomStateRecovery(on: window, from: rejectedFrame) else {
             DisplayPilotLog.windows.error(
                 "Native zoom-state recovery did not reach stable geometry"
             )
             return false
         }
 
-        if applyFrameUntilObserved(
-            targetFrame,
-            to: window,
-            geometries: geometries
-        ) {
+        if await applyStable(frame: targetFrame, to: window) {
             DisplayPilotLog.windows.info(
                 "AX geometry converged after native zoom-state recovery"
             )
@@ -93,10 +70,10 @@ extension WindowRecoveryService {
         DisplayPilotLog.windows.error(
             "AX geometry remained rejected after native zoom-state recovery"
         )
-        restorePreRecoveryGeometry(
+        await restorePreRecoveryGeometry(
             originalFrame,
             on: window,
-            geometries: geometries
+            geometries: WindowDragSnapScreenGeometry.current()
         )
         return false
     }
@@ -190,16 +167,16 @@ extension WindowRecoveryService {
         let geometries = WindowDragSnapScreenGeometry.current()
         AXUIElementSetMessagingTimeout(window, 0.2)
 
-        for attempt in 0..<3 {
+        for _ in 0..<3 {
             _ = setPosition(appKitFrame, on: window, geometries: geometries)
             if let currentFrame = frame(of: window),
                abs(currentFrame.minX - position.x) <= 6,
                abs(currentFrame.minY - position.y) <= 6 {
                 return true
             }
-            if attempt < 2 {
-                Thread.sleep(forTimeInterval: 0.015)
-            }
+            // Keep this synchronous compatibility helper responsive. It has
+            // no stable-observation contract, so retries are intentionally
+            // immediate rather than blocking the main actor.
         }
 
         return false

@@ -95,3 +95,4 @@ final class DisplayPilotApplicationMenuCommandProvider: DisplayPilotCommandProvi
         discoveryGeneration = nil
     }
 }
+

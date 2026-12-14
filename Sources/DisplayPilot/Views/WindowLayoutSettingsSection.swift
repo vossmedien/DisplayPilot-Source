@@ -39,6 +39,9 @@ struct WindowLayoutSettingsSection: View {
             WindowTabGroupSettingsView(store: windowTabGroupStore, settings: windowManagementBinding)
                 .id(DisplayPilotFeatureID.windowTabGroups.rawValue)
 
+            WindowAppExceptionsView(options: windowManagementBinding.exceptions)
+            WindowActivityView(automationStore: automationStore)
+
             DisclosureGroup(isExpanded: showsSavedLayouts) {
                 VStack(alignment: .leading, spacing: 12) {
                     topologyBindingCard

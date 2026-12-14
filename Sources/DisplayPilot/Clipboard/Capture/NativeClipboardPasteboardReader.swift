@@ -9,6 +9,8 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
     private let maximumRepresentationsPerItem: Int
     private let maximumRepresentationBytes: Int
     private let maximumSnapshotBytes: Int
+    private var settings: ClipboardSettings
+    private let skipsSelfWrites: Bool
 
     init(
         pasteboard: NSPasteboard = .general,
@@ -16,14 +18,25 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
         maximumRepresentationsPerItem: Int = 24,
         maximumRepresentationBytes: Int = 250 * 1_024 * 1_024,
         maximumSnapshotBytes: Int = 512 * 1_024 * 1_024,
+        skipsSelfWrites: Bool = false,
+        settings: ClipboardSettings = ClipboardSettings(
+            isEnabled: true,
+            hasAcceptedPrivacyDisclosure: true
+        ),
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.pasteboard = pasteboard
+        self.skipsSelfWrites = skipsSelfWrites
         self.maximumItemCount = max(maximumItemCount, 1)
         self.maximumRepresentationsPerItem = max(maximumRepresentationsPerItem, 1)
         self.maximumRepresentationBytes = max(maximumRepresentationBytes, 1_024)
         self.maximumSnapshotBytes = max(maximumSnapshotBytes, self.maximumRepresentationBytes)
+        self.settings = settings.normalized()
         self.now = now
+    }
+
+    func update(settings: ClipboardSettings) {
+        self.settings = settings.normalized()
     }
 
     func changeCount() async -> Int {
@@ -33,10 +46,43 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
     func snapshot() async throws -> ClipboardPasteboardSnapshot {
         let observedAt = now()
         let changeCount = pasteboard.changeCount
-        let items = Array((pasteboard.pasteboardItems ?? []).prefix(maximumItemCount))
-        let allTypes = Set(items.flatMap { $0.types.map(\.rawValue) })
+        let pasteboardItems = pasteboard.pasteboardItems ?? []
+        // Inspect type metadata for the complete pasteboard before limiting
+        // payload reads. A protection marker on a later item must protect the
+        // entire copy, even though only a bounded number of items is retained.
+        let allTypes = Set(pasteboardItems.flatMap { $0.types.map(\.rawValue) })
+        let items = Array(pasteboardItems.prefix(maximumItemCount))
+        let firstItem = items.first
+        let sourceBundleIdentifier = sanitizedBundleIdentifier(
+            firstItem?.string(forType: ClipboardPasteboardTypes.source)
+        )
+        let selfWriteToken = sanitizedSelfWriteToken(
+            firstItem?.string(forType: ClipboardPasteboardTypes.selfWrite)
+        )
+        let currentSettings = settings
+        if shouldSkipPayloadCapture(
+            settings: currentSettings,
+            sourceBundleIdentifier: sourceBundleIdentifier,
+            pasteboardTypes: allTypes,
+            observedAt: observedAt,
+            selfWriteToken: selfWriteToken
+        ) {
+            return ClipboardPasteboardSnapshot(
+                changeCount: changeCount,
+                representations: [],
+                pasteboardTypes: allTypes,
+                declaredSourceBundleIdentifier: sourceBundleIdentifier,
+                selfWriteToken: selfWriteToken,
+                observedAt: observedAt
+            )
+        }
         var representations: [ClipboardRepresentation] = []
         var capturedBytes = 0
+        let configuredItemLimit = min(
+            Int64(max(currentSettings.maximumTextBytes, currentSettings.maximumImageBytes)),
+            currentSettings.maximumStorageBytes
+        )
+        let snapshotLimit = min(maximumSnapshotBytes, Int(configuredItemLimit))
 
         for (itemIndex, item) in items.enumerated() {
             let supportedTypes = item.types.compactMap { type -> (NSPasteboard.PasteboardType, ClipboardRepresentationKind)? in
@@ -49,14 +95,22 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
                 guard representationIndex < maximumRepresentationsPerItem else { break }
                 if pair.1 == .plainText, capturedPlainText { continue }
                 guard let data = representationData(item: item, type: pair.0, kind: pair.1) else { continue }
-                guard data.count <= maximumRepresentationBytes,
-                      capturedBytes <= maximumSnapshotBytes - data.count else { continue }
                 let typeIdentifier = ClipboardPasteboardTypes.canonicalTypeIdentifier(for: pair.0, kind: pair.1)
                 guard itemKeys.insert(RepresentationKey(
                     typeIdentifier: typeIdentifier,
                     kind: pair.1,
                     data: data
                 )).inserted else { continue }
+                // The downstream filter rejects oversized copies as a unit.
+                // Never turn an over-budget copy into an apparently safe subset.
+                guard data.count <= payloadLimit(for: pair.1, settings: currentSettings),
+                      capturedBytes <= snapshotLimit - data.count else {
+                    return ClipboardPasteboardSnapshot(
+                        changeCount: changeCount, representations: [], pasteboardTypes: allTypes,
+                        declaredSourceBundleIdentifier: sourceBundleIdentifier,
+                        selfWriteToken: selfWriteToken, observedAt: observedAt
+                    )
+                }
                 representations.append(ClipboardRepresentation(
                     pasteboardItemIndex: itemIndex,
                     representationIndex: representationIndex,
@@ -70,17 +124,12 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
             }
         }
 
-        let firstItem = items.first
         return ClipboardPasteboardSnapshot(
             changeCount: changeCount,
             representations: representations,
             pasteboardTypes: allTypes,
-            declaredSourceBundleIdentifier: sanitizedBundleIdentifier(
-                firstItem?.string(forType: ClipboardPasteboardTypes.source)
-            ),
-            selfWriteToken: sanitizedSelfWriteToken(
-                firstItem?.string(forType: ClipboardPasteboardTypes.selfWrite)
-            ),
+            declaredSourceBundleIdentifier: sourceBundleIdentifier,
+            selfWriteToken: selfWriteToken,
             observedAt: observedAt
         )
     }
@@ -100,6 +149,44 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
             return Data(value.utf8)
         }
         return data
+    }
+
+    private func shouldSkipPayloadCapture(
+        settings: ClipboardSettings,
+        sourceBundleIdentifier: String?,
+        pasteboardTypes: Set<String>,
+        observedAt: Date,
+        selfWriteToken: String?
+    ) -> Bool {
+        guard settings.canCapture(at: observedAt), !skipsSelfWrites || selfWriteToken == nil else { return true }
+        guard !settings.isApplicationExcluded(sourceBundleIdentifier),
+              settings.appRule(for: sourceBundleIdentifier)?.capturesHistory != false
+        else { return true }
+        guard pasteboardTypes.isDisjoint(with: ClipboardPasteboardTypes.passwordManagerTypes),
+              pasteboardTypes.isDisjoint(with: Set(settings.excludedPasteboardTypes))
+        else { return true }
+        // The vault may still accept positively identified secrets with
+        // transient or concealed markers. Defer those to the privacy filter.
+        guard !settings.storesDetectedSecretsInProtectedVault else { return false }
+        if pasteboardTypes.contains(ClipboardPasteboardTypes.concealed) { return true }
+        return settings.ignoresTransientContent && !pasteboardTypes.isDisjoint(with: Set([
+            ClipboardPasteboardTypes.transient,
+            ClipboardPasteboardTypes.autoGenerated
+        ]))
+    }
+
+    private func payloadLimit(
+        for kind: ClipboardRepresentationKind,
+        settings: ClipboardSettings
+    ) -> Int {
+        let configuredLimit: Int
+        switch kind {
+        case .image, .pdf:
+            configuredLimit = settings.maximumImageBytes
+        default:
+            configuredLimit = settings.maximumTextBytes
+        }
+        return min(maximumRepresentationBytes, configuredLimit)
     }
 
     private func sanitizedBundleIdentifier(_ value: String?) -> String? {

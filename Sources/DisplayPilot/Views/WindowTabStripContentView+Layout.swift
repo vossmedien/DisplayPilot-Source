@@ -184,3 +184,4 @@ extension WindowTabStripContentView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 }
+

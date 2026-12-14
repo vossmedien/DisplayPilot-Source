@@ -64,6 +64,10 @@ extension DisplayStore {
             reactivateDisabledDisplay(disabled)
             return
         }
+        apply(externalDisplayPreset(displayKey, isActive: isActive, symbolName: symbolName))
+    }
+
+    private func externalDisplayPreset(_ displayKey: String, isActive: Bool, symbolName: String) -> DisplayPreset {
         var activeDisplayKeys = snapshot.activeExternalDisplayKeys
         if activeDisplayKeys.isEmpty, snapshot.displays.isEmpty {
             activeDisplayKeys = snapshot.state.activeExternalDisplays.map { displays in
@@ -77,12 +81,62 @@ extension DisplayStore {
             activeDisplayKeys.remove(displayKey)
         }
 
-        apply(DisplayPreset.displaySetPreset(
+        return DisplayPreset.displaySetPreset(
             activeDisplayKeys: activeDisplayKeys,
             title: "",
             subtitle: "",
             symbolName: symbolName
-        ))
+        )
+    }
+
+    /// Applies a single display selection as one awaited transaction. Automation
+    /// rules use this instead of reading `snapshot` again while a previous
+    /// display request is still in flight.
+    func setExternalDisplayKeyAwaitingCompletion(
+        _ displayKey: String,
+        isActive: Bool,
+        symbolName: String = "display"
+    ) async -> DisplayPilotActionResult {
+        // Compute the selection only after any previous mutation has published its snapshot.
+        guard await waitForDisplayOperationsToSettle(), allowsDisplayControlActions else {
+            return .failure(AutomationError.missingDisplay.localizedDescription)
+        }
+        if let builtIn = snapshot.displays.first(where: {
+            $0.isBuiltIn && ($0.key == displayKey || displayKey == DisplayIdentity.builtIn.id)
+        }) {
+            guard isActive, builtIn.isWorkspaceActive else {
+                return .failure(AutomationError.featureUnavailable.localizedDescription)
+            }
+            return .success(builtIn.key)
+        }
+        guard displayKey != DisplayIdentity.builtIn.id else {
+            return .failure(AutomationError.missingDisplay.localizedDescription)
+        }
+        if isActive, let disabled = disabledDisplay(matchingKey: displayKey) {
+            return await withCheckedContinuation { continuation in
+                reactivateDisabledDisplay(disabled) { continuation.resume(returning: $0) }
+            }
+        }
+        guard !isActive || snapshot.onlineExternalDisplayKeys.contains(displayKey) else {
+            return .failure(AutomationError.missingDisplay.localizedDescription)
+        }
+        return await applyAwaitingCompletion(
+            externalDisplayPreset(displayKey, isActive: isActive, symbolName: symbolName)
+        )
+    }
+
+    /// Includes follow-up layout restoration started by a hardware transaction.
+    /// Callers use this boundary before moving a window to the changed display.
+    func waitForDisplayOperationsToSettle() async -> Bool {
+        for _ in 0..<400 {
+            if !isWorking { break }
+            do {
+                try await Task.sleep(for: .milliseconds(25))
+            } catch {
+                return false
+            }
+        }
+        return !isWorking && !Task.isCancelled
     }
 
     func setExternalDisplayHardwareEnabled(_ display: ManagedExternalDisplay, isEnabled: Bool) {
@@ -106,8 +160,9 @@ extension DisplayStore {
         }
     }
 
-    func reactivateDisabledDisplay(_ display: DisabledDisplay) {
+    func reactivateDisabledDisplay(_ display: DisabledDisplay, completion: ((DisplayPilotActionResult) -> Void)? = nil) {
         guard !isWorking else {
+            completion?(.failure(AutomationError.missingDisplay.localizedDescription))
             DisplayPilotLog.display.info("Ignored display reactivation while another display task is running")
             return
         }
@@ -121,7 +176,8 @@ extension DisplayStore {
                 snapshot.disabledDisplays.contains { $0.displayID == display.displayID }
                     ? L10n.string("display.disabled.reactivateFailed", "Das Display konnte nicht wieder eingeschaltet werden.")
                     : nil
-            }
+            },
+            completion: completion
         ) { controller in
             try controller.reactivateDisabledDisplay(display.displayID)
         }

@@ -109,3 +109,4 @@ extension WindowTargetResolver {
         return isInsideGeometricTitleBar
     }
 }
+

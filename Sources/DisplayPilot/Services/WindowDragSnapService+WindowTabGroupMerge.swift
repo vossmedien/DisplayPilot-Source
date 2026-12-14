@@ -8,7 +8,8 @@ extension WindowDragSnapService {
         timestamp: TimeInterval,
         flagsRawValue: UInt64
     ) -> Bool {
-        guard settings.windowTabGroupDragActivationModifier.matches(
+        guard moveConfirmed,
+              settings.windowTabGroupDragActivationModifier.matches(
                   CGEventFlags(rawValue: flagsRawValue)
               ),
               settings.isWindowTabGroupsEnabled,
@@ -72,24 +73,13 @@ extension WindowDragSnapService {
         }
     }
 
-    /// Starts at most one WindowServer read for the complete native gesture.
-    /// The blocking compositor call runs away from the main actor. It can bind
-    /// an otherwise unknown source window and supplies all later merge hover
-    /// hit tests from one immutable in-memory snapshot.
-    func prepareWindowGestureSnapshot(
-        at sourceLocation: CGPoint,
-        knownSource: WindowActionTarget?,
-        bindsModifierTarget: Bool,
-        bindsGestureTarget: Bool,
-        bindsDragTarget: Bool
-    ) {
+    /// Destinations may arrive late. The source must belong to mouse-down,
+    /// never to the window now under a moving pointer.
+    func prepareWindowGestureSnapshot() {
         mergeSnapshotGeneration &+= 1
         let generation = mergeSnapshotGeneration
         let geometries = WindowDragSnapScreenGeometry.current()
         let processIdentifier = ProcessInfo.processInfo.processIdentifier
-        let capturesMergeDestinations = bindsDragTarget &&
-            settings.isWindowTabGroupsEnabled &&
-            settings.isWindowTabGroupDragMergeEnabled
         mergeSnapshotTask?.cancel()
         mergeSnapshotExecutor.cancel()
         mergeSnapshot = nil
@@ -105,49 +95,10 @@ extension WindowDragSnapService {
                   dragStartLocation != nil
             else { return }
 
-            if capturesMergeDestinations {
-                mergeSnapshot = snapshot
-            }
-            let currentLocation = NSEvent.mouseLocation
-            let sourcePoint = dragStartLocation.map {
-                hypot(currentLocation.x - $0.x, currentLocation.y - $0.y) >= 2
-                    ? currentLocation
-                    : sourceLocation
-            } ?? sourceLocation
-            let source = knownSource ?? snapshot.titleBarTarget(at: sourcePoint)
-            if bindsModifierTarget, pendingModifierTarget == nil {
-                pendingModifierTarget = source
-            }
-            if bindsGestureTarget, pendingGestureTarget == nil {
-                pendingGestureTarget = source
-                scheduleInteractiveHUDTargetPrewarm(source)
-            }
-            if bindsDragTarget, pendingDragTarget == nil {
-                pendingDragTarget = source
-            }
+            mergeSnapshot = snapshot
             mergeSnapshotTask = nil
-
-            if bindsDragTarget,
-               !hasStartedWindowTabGroupNativeDrag,
-               let source,
-               let start = dragStartLocation {
-                let current = currentLocation
-                if hypot(current.x - start.x, current.y - start.y) >= 2 {
-                    // This target's frame was captured after mouse-down. Anchor
-                    // a late strip bind at the same pointer sample so the
-                    // already-travelled delta is never applied a second time.
-                    windowTabGroupDragTracker?.beginNativeDrag(
-                        of: source,
-                        at: current
-                    )
-                    windowTabGroupDragTracker?.updateNativeDrag(to: current)
-                    hasStartedWindowTabGroupNativeDrag = true
-                }
-            }
-
             let inputSnapshot = eventTapState.inputSnapshot()
-            guard capturesMergeDestinations,
-                  source != nil,
+            guard moveConfirmed,
                   inputSnapshot.isPointerGestureActive,
                   let inputLocation = inputSnapshot.location
             else { return }
@@ -177,7 +128,7 @@ extension WindowDragSnapService {
         dragCompletionTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.nativeDragSettlementDelayNanoseconds)
             guard let self else { return }
-            defer { dragCompletionTask = nil }
+            defer { if !Task.isCancelled { dragCompletionTask = nil } }
             guard !Task.isCancelled,
                   let windowTabGroupStore,
                   let liveSource = WindowTargetResolver.revalidateStableIdentity(source)?.target,
@@ -196,6 +147,7 @@ extension WindowDragSnapService {
             } else {
                 succeeded = false
             }
+            DiagnosticsEventStore.shared.recordActivity(.merge(succeeded))
             Self.logger.info(
                 "Window tab group title-bar merge completed succeeded=\(succeeded, privacy: .public)"
             )

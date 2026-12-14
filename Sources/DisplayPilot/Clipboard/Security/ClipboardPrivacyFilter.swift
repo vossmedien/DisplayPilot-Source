@@ -30,15 +30,15 @@ struct ClipboardPrivacyFilter: ClipboardPrivacyFiltering, Sendable {
 
         let excludedTypes = Set(settings.excludedPasteboardTypes)
         if !candidate.pasteboardTypes.isDisjoint(with: excludedTypes) { return .reject(.ignoredType) }
+        if !candidate.pasteboardTypes.isDisjoint(with: ClipboardPasteboardTypes.passwordManagerTypes) {
+            return .reject(.confidential)
+        }
         guard !candidate.representations.isEmpty else { return .reject(.unsupported) }
         if isOversized(candidate, settings: settings) { return .reject(.oversized) }
         let containsSecret = candidate.representations
             .compactMap(\.stringValue)
             .contains(where: secretDetector.containsLikelySecret)
 
-        if !candidate.pasteboardTypes.isDisjoint(with: Self.passwordManagerTypes) {
-            return .reject(.confidential)
-        }
 
         // Some providers and browsers deliberately mark copied credentials as
         // concealed or transient. When the user explicitly enables the
@@ -77,12 +77,6 @@ struct ClipboardPrivacyFilter: ClipboardPrivacyFiltering, Sendable {
 
     private static let confidentialTypes: Set<String> = [
         ClipboardPasteboardTypes.concealed,
-    ]
-
-    private static let passwordManagerTypes: Set<String> = [
-        "com.agilebits.onepassword",
-        "com.1password.password-manager",
-        "org.keepassxc.keepassxc"
     ]
 
     private static let transientTypes: Set<String> = [

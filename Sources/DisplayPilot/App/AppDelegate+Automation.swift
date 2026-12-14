@@ -48,4 +48,29 @@ extension AppDelegate {
             }
         )
     }
+
+    func runAutomationAction(ruleID: String) -> DisplayPilotActionResult {
+        guard let rule = automationStore.rule(withID: ruleID), let context = automationContext() else {
+            return .failure(L10n.string("actions.automation.notFound", "Automation nicht gefunden."))
+        }
+        guard !automationStore.isRunning, automationStore.activeAutomationRunTask == nil else {
+            return .failure(L10n.string("automation.busy", "Eine Automation läuft bereits."))
+        }
+        automationStore.schedule(rules: [rule], context: context)
+        return .success(L10n.format("automation.scheduled", "%@ gestartet.", rule.name))
+    }
+
+    func runAutomationActionAwaitingCompletion(
+        ruleID: String
+    ) async -> DisplayPilotActionResult {
+        guard let rule = automationStore.rule(withID: ruleID), let context = automationContext() else {
+            return .failure(L10n.string("actions.automation.notFound", "Automation nicht gefunden."))
+        }
+        let succeeded = await automationStore.runAwaitingCompletion(rules: [rule], context: context) { names in
+            L10n.format("actions.automation.ran", "%@ ausgeführt.", names.joined(separator: ", "))
+        }
+        return succeeded
+            ? .success(automationStore.lastMessage ?? rule.name)
+            : .failure(automationStore.lastError ?? L10n.string("actions.automation.failed", "Automation ist fehlgeschlagen."))
+    }
 }

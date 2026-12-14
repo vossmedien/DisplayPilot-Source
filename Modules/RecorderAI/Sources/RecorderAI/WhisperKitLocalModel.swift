@@ -8,7 +8,7 @@ enum WhisperKitLocalModel {
     static let repository = "argmaxinc/whisperkit-coreml"
     static let revision = "0f63a7800b00dd0226abd051b906c246e1907482"
     static let tokenizerRepository = "openai/whisper-large-v3"
-    static let vocabularyRevision = "06f233fe06e710322aca913c1bc4249a0d71fce1"
+    static let tokenizerRevision = "06f233fe06e710322aca913c1bc4249a0d71fce1"
 
     static let modelFilePaths = [
         "config.json",
@@ -98,7 +98,7 @@ enum WhisperKitLocalModel {
                 let hub = HubApiWrapper(downloadBase: base)
                 _ = try await hub.snapshot(
                     from: HubApiWrapper.Repo(id: tokenizerRepository),
-                    revision: vocabularyRevision,
+                    revision: tokenizerRevision,
                     matching: tokenizerFilePaths
                 ) { tokenizerProgress in
                     let fraction = min(max(tokenizerProgress.fractionCompleted, 0), 1)
@@ -164,7 +164,7 @@ enum WhisperKitLocalModel {
             contentRoot: contentRoot,
             metadataRoot: metadataRoot,
             paths: tokenizerFilePaths,
-            revision: vocabularyRevision
+            revision: tokenizerRevision
         )
     }
 

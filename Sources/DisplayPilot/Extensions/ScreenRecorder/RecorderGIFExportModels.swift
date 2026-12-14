@@ -27,9 +27,11 @@ struct RecorderGIFExportPlan: Equatable, Sendable {
 
         let sourceWidth = max(document.manifest.source.sourceWidth, 1)
         let sourceHeight = max(document.manifest.source.sourceHeight, 1)
-        let outputWidth = min(settings.width, sourceWidth)
-        let rawHeight = Double(outputWidth) * Double(sourceHeight) / Double(sourceWidth)
-        let outputHeight = max(Int(rawHeight.rounded()), 2)
+        let size = RecorderMediaCompositionBuilder.renderSize(
+            sourceWidth: sourceWidth, sourceHeight: sourceHeight, maximumWidth: CGFloat(settings.width)
+        )
+        let outputWidth = Int(size.width)
+        let outputHeight = Int(size.height)
         let durationSeconds = Double(range.durationMs) / 1_000
         let frameCount = max(Int(ceil(durationSeconds * Double(settings.framesPerSecond))), 1)
         let bytesPerPixelEstimate = 0.035 + settings.quality * 0.065

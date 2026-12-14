@@ -108,3 +108,4 @@ extension WindowTabStripLayout {
         return min(max(preferredX, lowerBound), upperBound)
     }
 }
+

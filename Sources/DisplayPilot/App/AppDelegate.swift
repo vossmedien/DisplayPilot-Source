@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var smartPastePanelController: SmartPastePanelController?
     var clipboardURLCleanPanelController: ClipboardURLCleanPanelController?
     var quickPanelController: QuickPanelController?
+    var foregroundPause = WindowAppRule(id: "")
+    var fullscreenCheck: Task<Void, Never>?
     var windowDragSnapService: WindowDragSnapService?
     var automationEventRouter: AutomationEventRouter?
     var sessionSecurityCoordinator: SessionSecurityCoordinator?

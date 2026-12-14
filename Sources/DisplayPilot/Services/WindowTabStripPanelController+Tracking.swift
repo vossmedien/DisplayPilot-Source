@@ -102,3 +102,4 @@ extension WindowTabStripPanelController {
         panel.orderFrontRegardless()
     }
 }
+

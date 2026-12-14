@@ -111,7 +111,7 @@ enum LicenseCoreFixtures {
                 sourceTag: "v2.0.0",
                 developerID: "Developer ID Application: Fixture GmbH (ABCDE12345)",
                 notarized: true,
-                notarizationSubmissionID: "00000000-0000-4000-8000-000000000005"
+                notarizationSubmissionID: "ff3c9732-92ad-4818-855a-c1d68db39603"
             ),
             download: .init(
                 available: true,

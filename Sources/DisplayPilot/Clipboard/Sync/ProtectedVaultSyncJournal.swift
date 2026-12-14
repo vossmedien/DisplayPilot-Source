@@ -3,7 +3,7 @@ import Foundation
 /// Only opaque identifiers, versions and sealed-file digests are stored here.
 /// Vault plaintext remains in memory during an authenticated sync operation.
 struct ProtectedVaultSyncJournal: Codable, Sendable {
-    static let metadataName = "protectedVaultJournalV1"
+    static let metadataKey = "protectedVaultJournalV1"
     var keyEpoch: Int?
     var entries: [String: Entry] = [:]
 

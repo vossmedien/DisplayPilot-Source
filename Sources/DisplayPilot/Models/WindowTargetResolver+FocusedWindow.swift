@@ -101,3 +101,4 @@ extension WindowTargetResolver {
         return candidates.count == 1 ? candidates[0].0 : nil
     }
 }
+

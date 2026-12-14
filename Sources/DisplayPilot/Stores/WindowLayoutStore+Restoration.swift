@@ -195,4 +195,24 @@ extension WindowLayoutStore {
         }
         isWorking = false
     }
+
+    func restoreSnapshotAwaitingCompletion(
+        withID id: String,
+        displaySnapshot: DisplaySnapshot? = nil
+    ) async -> Bool {
+        guard requireWindowLayoutActionAccess() else {
+            return false
+        }
+        guard let snapshot = snapshot(withID: id) else {
+            lastError = L10n.string("windows.layout.notFound", "Fensterlayout nicht gefunden.")
+            return false
+        }
+
+        selectedSnapshotID = snapshot.id
+        persist()
+        if let displaySnapshot {
+            bindSnapshot(snapshot.id, to: displaySnapshot)
+        }
+        return await restoreAwaitingCompletion(snapshot: snapshot)
+    }
 }

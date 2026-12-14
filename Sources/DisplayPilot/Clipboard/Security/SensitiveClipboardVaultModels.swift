@@ -161,3 +161,4 @@ protocol SensitiveClipboardVaultSealingKeyProviding: Sendable {
 protocol SensitiveClipboardVaultAuthenticationClearing: Sendable {
     func clearAuthenticationSession() async
 }
+

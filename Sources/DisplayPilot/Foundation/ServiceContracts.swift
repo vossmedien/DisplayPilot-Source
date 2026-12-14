@@ -85,7 +85,6 @@ protocol WindowManaging: AnyObject {
     func moveFocusedWindow(toDisplayID displayID: String) throws -> WindowMoveResult
     func focusedWindowSpaceTargets() -> [WindowSpaceTransferItem]
     func moveFocusedWindow(toSpace reference: WindowSpaceReference) throws -> WindowSpaceMoveResult
-    func constrainFocusedWindow(toVisibleFrame visibleFrame: CGRect) throws -> Bool
     func undoLastFocusedWindowChange() throws -> WindowUndoResult
     func captureFocusedWindowSnapPreset(named name: String) throws -> WindowSnapPreset?
     func applyFocusedWindowSnapPreset(_ preset: WindowSnapPreset) throws -> WindowSnapPresetResult
@@ -118,10 +117,6 @@ extension WindowManaging {
         onlyItemIDs: Set<String>?
     ) throws -> WindowLayoutRestoreResult {
         try restoreLayout(snapshot)
-    }
-
-    func constrainFocusedWindow(toVisibleFrame visibleFrame: CGRect) throws -> Bool {
-        false
     }
 
     func captureFocusedWindowSnapPreset(named name: String) throws -> WindowSnapPreset? {

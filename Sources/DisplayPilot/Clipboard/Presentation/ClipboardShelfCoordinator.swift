@@ -10,6 +10,13 @@ final class ClipboardShelfCoordinator {
     private let libraryStore: ClipboardLibraryStore
     private let panelController: ClipboardShelfPanelController
     private let openSettings: () -> Void
+    var pausesAppShortcuts = false {
+        didSet {
+            if oldValue != pausesAppShortcuts, !cancellables.isEmpty {
+                configureHotKey(settingsStore.settings.clipboard)
+            }
+        }
+    }
     private var hotKeyService: HotKeyService?
     private var warmUpTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
@@ -98,7 +105,7 @@ final class ClipboardShelfCoordinator {
         hotKeyService?.unregister()
         hotKeyService = nil
         shelfStore.hotKeyError = nil
-        guard settings.canAccessHistory, settings.isShelfEnabled else { return }
+        guard !pausesAppShortcuts, settings.canAccessHistory, settings.isShelfEnabled else { return }
         let service = HotKeyService(
             descriptor: .init(shortcut: settings.shelfHotKey, identifier: 60)
         ) { [weak self] in

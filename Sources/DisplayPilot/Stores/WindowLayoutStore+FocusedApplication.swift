@@ -56,4 +56,23 @@ extension WindowLayoutStore {
             self?.refreshFocusedWindowSpaceItems()
         }
     }
+
+    func performFocusedAction(_ operation: @escaping @MainActor () async -> Bool) async -> Bool {
+        guard !Task.isCancelled, !isWorking, focusedActionTask == nil else { return false }
+        let generation = layoutRestoreGeneration
+        beginWork()
+        let task = Task { @MainActor in
+            guard !Task.isCancelled, self.canPerformWindowManagementActions else { return false }
+            return await operation()
+        }
+        focusedActionTask = task
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: { task.cancel() }
+        guard generation == layoutRestoreGeneration else { return false }
+        focusedActionTask = nil
+        isWorking = false
+        refreshUndoState()
+        return result && !Task.isCancelled && canPerformWindowManagementActions
+    }
 }

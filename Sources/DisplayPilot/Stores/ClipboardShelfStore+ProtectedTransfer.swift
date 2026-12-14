@@ -211,15 +211,6 @@ extension ClipboardShelfStore {
         moveToProtectedArea(itemIDs: itemIDs.filter { !ClipboardShelfEntryIdentifier.isProtected($0) })
     }
 
-    /// A context menu belongs to the clicked entry, but acts on the whole
-    /// multi-selection when the clicked entry is part of it.
-    func contextItemIDs(for itemID: String) -> [String] {
-        let selected = isSelectingForDeletion
-            ? selectedDeletionItemIDs
-            : sequenceSelectionItemIDs
-        return selected.contains(itemID) ? selected : [itemID]
-    }
-
     /// Reports the blocking reason at the place of the action and clears the
     /// stored vault error again, so it cannot linger in the locked view.
     func presentProtectedMoveFailure(_ error: Error) {

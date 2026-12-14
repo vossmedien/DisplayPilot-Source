@@ -25,7 +25,11 @@ final class AutomationStore: ObservableObject {
     let fileService: AutomationRuleFileService
     var lastRunByRuleID: [String: Date] = [:]
     var healthTriggerArmedByRuleID: [String: Bool] = [:]
-    var commandTasksByID: [UUID: Task<Void, Never>] = [:]
+    var commandTasksByID: [UUID: Task<Bool, Never>] = [:]
+    var activeAutomationRunTask: Task<Void, Never>?
+    var pendingRuns: [([AutomationRule], AutomationContext)] = []
+    var currentRuleIDs = Set<String>()
+    var automationRunGeneration: UInt64 = 0
 
     init(
         settingsStore: DisplayPilotSettingsStore = .shared,

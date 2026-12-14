@@ -3,10 +3,14 @@ import Foundation
 @testable import DisplayPilot
 
 struct CommercialEntitlementTestFixture {
-    private let signer = Curve25519.Signing.PrivateKey()
+    let privateKey: Curve25519.Signing.PrivateKey
+
+    init(privateKey: Curve25519.Signing.PrivateKey = Curve25519.Signing.PrivateKey()) {
+        self.privateKey = privateKey
+    }
 
     var publicKey: String {
-        signer.publicKey.rawRepresentation.base64EncodedString()
+        privateKey.publicKey.rawRepresentation.base64EncodedString()
     }
 
     func entitlement(
@@ -62,7 +66,7 @@ struct CommercialEntitlementTestFixture {
         let header = try JSONSerialization.data(withJSONObject: ["alg": algorithm, "typ": "JWT"])
         let body = try JSONSerialization.data(withJSONObject: payload)
         let signingInput = "\(header.entitlementBase64URL).\(body.entitlementBase64URL)"
-        let signature = try signer.signature(for: Data(signingInput.utf8))
+        let signature = try privateKey.signature(for: Data(signingInput.utf8))
         return SignedCommercialEntitlement(
             token: "\(signingInput).\(signature.entitlementBase64URL)",
             claims: outerClaims ?? claims,

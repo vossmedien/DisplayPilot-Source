@@ -10,52 +10,31 @@ extension WindowDragSnapService {
         timestamp: TimeInterval,
         undoSnapshot: WindowGestureUndoSnapshot? = nil
     ) {
+        let rule = self.settings.exceptions.rule(for: undoSnapshot?.target.bundleIdentifier)
+        let settings = rule.applying(to: self.settings)
         let flags = CGEventFlags(rawValue: flagsRawValue)
         let needsModifierTarget = settings.isWindowActionClickEnabled &&
             settings.windowActionClickModifier.matches(flags)
-        let needsDragTarget = settings.isDragToEdgeSnapEnabled ||
-            (settings.isWindowTabGroupsEnabled && (
-                settings.isWindowTabGroupDragMergeEnabled || settings.showsWindowTabStrip
-            ))
-        pendingGestureArmAttempted = settings.isWindowShakeEnabled
-        pendingGestureUndoSnapshot = settings.isWindowShakeEnabled ? undoSnapshot : nil
+        mouseDownTime = timestamp
+        moveSource = undoSnapshot?.hasLiveFrame == true ? undoSnapshot?.target : nil
+        let titleTarget = titleBarSource(at: location)
+        pendingModifierTarget = needsModifierTarget
+            ? (undoSnapshot == nil ? WindowTargetResolver.geometricTitleBarTarget(at: location) : titleTarget)
+            : nil
+        if let target = pendingModifierTarget {
+            let clickRule = settings.exceptions.rule(for: target.bundleIdentifier)
+            if clickRule.gaming || clickRule.titleClick { pendingModifierTarget = nil }
+        }
+        if rule.gaming { moveSource = nil }
+        pendingGestureTarget = settings.isWindowShakeEnabled ? titleTarget : nil
+        pendingGestureUndoSnapshot = pendingGestureTarget == nil ? nil : undoSnapshot
+        pendingGestureArmAttempted = pendingGestureTarget != nil
         receivedGestureDrag = false
         lastMergeDiagnostic = nil
-        guard needsModifierTarget || settings.isWindowShakeEnabled || needsDragTarget else {
-            pendingModifierTarget = nil
-            pendingGestureTarget = nil
-            pendingDragTarget = nil
-            cancelWindowTabGroupMergeSnapshot()
-            shakeRecognizer.reset()
-            return
-        }
-
-        // Native grouped windows are already identified by the live container,
-        // so their strip can follow the first drag sample without WindowServer
-        // or AX work. A deliberate modifier-click may still use one immediate
-        // compositor hit test. Shake mouse-down already captured its undo
-        // identity before forwarding native input; other ordinary drag binding
-        // happens in the asynchronous snapshot below.
-        let target = pendingGestureUndoSnapshot?.target
-            ?? windowTabGroupDragTracker?.nativeDragTarget(at: location, receivingWindowID: nil)
-            ?? (needsModifierTarget
-                ? WindowTargetResolver.geometricTitleBarTarget(at: location)
-                : nil)
-        pendingModifierTarget = needsModifierTarget ? target : nil
-        pendingGestureTarget = settings.isWindowShakeEnabled ? target : nil
-        pendingDragTarget = needsDragTarget ? target : nil
+        pendingDragTarget = settings.isWindowTabGroupsEnabled ? titleTarget : nil
         scheduleInteractiveHUDTargetPrewarm(pendingGestureTarget)
-        let needsDestinationSnapshot = needsDragTarget &&
-            settings.isWindowTabGroupsEnabled &&
-            settings.isWindowTabGroupDragMergeEnabled
-        if target == nil || needsDestinationSnapshot {
-            prepareWindowGestureSnapshot(
-                at: location,
-                knownSource: target,
-                bindsModifierTarget: needsModifierTarget,
-                bindsGestureTarget: settings.isWindowShakeEnabled,
-                bindsDragTarget: needsDragTarget
-            )
+        if pendingDragTarget != nil && settings.isWindowTabGroupDragMergeEnabled {
+            prepareWindowGestureSnapshot()
         } else {
             cancelWindowTabGroupMergeSnapshot()
         }
@@ -132,6 +111,7 @@ extension WindowDragSnapService {
            let startLocation,
            hypot(location.x - startLocation.x, location.y - startLocation.y) <= 6,
            let refreshedTarget = WindowTargetResolver.revalidate(modifierTarget)?.target {
+            DiagnosticsEventStore.shared.recordActivity(.titleClick)
             WindowActionTargetPresentationRouter.shared.show(
                 target: refreshedTarget,
                 anchorPoint: location
@@ -166,46 +146,54 @@ extension WindowDragSnapService {
             return
         }
 
-        let releasedWindowTarget = refreshedDraggedTarget(pendingDragTarget, at: location)
-        if let releasedWindowTarget,
-           let service = windowLayoutStore.service as? WindowRecoveryService {
-            snapAfterDragSettlement(
-                releasedWindowTarget,
-                action: target.action,
-                using: service
-            )
-        } else {
-            Self.logger.info("Drag snap could not bind an exact window; using focused-window fallback")
-            windowLayoutStore.snapFocusedWindow(target.action)
-        }
+        guard let moveSource,
+              let releasedWindowTarget = refreshedDraggedTarget(moveSource, at: location),
+              Self.sameWindowSize(moveSource, releasedWindowTarget),
+              let service = windowLayoutStore.service as? WindowRecoveryService
+        else { return }
+        snapAfterDragSettlement(
+            releasedWindowTarget,
+            action: target.action,
+            undoFrame: moveSource.frameFingerprint,
+            using: service
+        )
     }
 
     private func snapAfterDragSettlement(
         _ target: WindowActionTarget,
         action: WindowSnapAction,
+        undoFrame: CGRect,
         using service: WindowRecoveryService
     ) {
         dragCompletionTask?.cancel()
         dragCompletionTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.nativeDragSettlementDelayNanoseconds)
             guard let self, !Task.isCancelled else { return }
-            defer { dragCompletionTask = nil }
+            defer { if !Task.isCancelled { dragCompletionTask = nil } }
             windowLayoutStore.beginWork()
+            defer {
+                windowLayoutStore.isWorking = false
+                windowLayoutStore.refreshUndoState()
+            }
             do {
-                guard let settledTarget = service.revalidatedStableTarget(target) else {
+                guard let settledTarget = service.revalidatedStableTarget(target),
+                      Self.sameWindowSize(target, settledTarget) else {
                     throw WindowRecoveryError.targetIdentityChanged
                 }
                 let result = try await service.snapWindow(
                     settledTarget,
-                    action: action
+                    action: action,
+                    undoFrame: undoFrame
                 )
+                guard !Task.isCancelled else { return }
                 guard result.didMove else { throw WindowRecoveryError.geometryNotApplied }
+                DiagnosticsEventStore.shared.recordActivity(.snap(action))
                 windowLayoutStore.lastMessage = result.message
             } catch {
+                guard !Task.isCancelled else { return }
+                DiagnosticsEventStore.shared.recordActivity(.snapFailed)
                 windowLayoutStore.lastError = error.localizedDescription
             }
-            windowLayoutStore.isWorking = false
-            windowLayoutStore.refreshUndoState()
         }
     }
 

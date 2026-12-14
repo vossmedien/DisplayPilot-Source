@@ -22,19 +22,19 @@ enum DisplayRole: String, Hashable, Sendable {
 
 extension DisplayIdentity {
     static let builtIn = DisplayIdentity(
-        id: "00000000-0000-4000-8000-000000000001",
+        id: "37D8832A-2D66-02CA-B9F7-8F30A301B230",
         name: "MacBook",
         role: .builtIn
     )
 
     static let lg = DisplayIdentity(
-        id: "00000000-0000-4000-8000-000000000002",
+        id: "2B041E93-C54B-4233-A608-125E2507379B",
         name: "LG CX",
         role: .external
     )
 
     static let ultrawide = DisplayIdentity(
-        id: "00000000-0000-4000-8000-000000000003",
+        id: "3C043449-F740-41DC-BF32-75CAA0EACBB1",
         name: "34 Zoll",
         role: .external
     )

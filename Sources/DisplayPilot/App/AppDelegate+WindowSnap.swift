@@ -18,7 +18,7 @@ extension AppDelegate {
                 self?.isCoreFeatureEnabled(id) == true
             }
         )
-        windowDragSnapService?.update(settings: settings)
+        windowDragSnapService?.update(settings: foregroundPause.applying(to: settings))
     }
 
     /// Filters the shared event-tap configuration without mutating the user's

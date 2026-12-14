@@ -126,7 +126,7 @@ struct SnapHUDView: View {
                 if let onUndoTarget {
                     onUndoTarget()
                 } else {
-                    windowLayoutStore.undoLastFocusedWindowChange()
+                    Task { _ = await windowLayoutStore.undoLastFocusedWindowChangeAwaitingCompletion() }
                 }
             } label: {
                 Label(

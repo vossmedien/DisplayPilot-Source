@@ -20,26 +20,6 @@ final class ScreenDimmingService {
             }
     }
 
-    func currentDisplays() -> [DimmableDisplay] {
-        let screensByID = Dictionary(uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
-            screen.displayID.map { ($0, screen) }
-        })
-
-        return onlineDisplayIDs()
-            .map { makeDimmableDisplay(displayID: $0, screen: screensByID[$0]) }
-            .sorted { lhs, rhs in
-                if lhs.isBuiltIn != rhs.isBuiltIn {
-                    return lhs.isBuiltIn
-                }
-
-                if lhs.frame.minX != rhs.frame.minX {
-                    return lhs.frame.minX < rhs.frame.minX
-                }
-
-                return lhs.frame.minY < rhs.frame.minY
-            }
-    }
-
     func applyVisualBrightness(_ brightness: Double, to displayID: UInt32) {
         brightnessByDisplayID[displayID] = brightness
         updateOverlay(for: displayID)
@@ -73,7 +53,7 @@ final class ScreenDimmingService {
             brightness: brightnessByDisplayID[displayID] ?? 1,
             allowsCursorShield: Self.allowsCursorShield(
                 on: displayID,
-                activeDisplayIDs: NSScreen.screens.compactMap(\.displayID),
+                activeDisplayIDs: NSScreen.screens.compactMap(\.displayPilotDirectDisplayID),
                 brightnessByDisplayID: brightnessByDisplayID
             )
         )
@@ -183,77 +163,8 @@ final class ScreenDimmingService {
 
     private func screen(for displayID: UInt32) -> NSScreen? {
         NSScreen.screens.first { screen in
-            screen.displayID == displayID
+            screen.displayPilotDirectDisplayID == displayID
         }
-    }
-
-    private func makeDimmableDisplay(displayID: UInt32, screen: NSScreen?) -> DimmableDisplay {
-        return DimmableDisplay(
-            id: displayID,
-            persistentID: persistentID(for: displayID),
-            name: displayName(displayID: displayID, screen: screen),
-            frame: screen?.frame ?? CGDisplayBounds(displayID),
-            isBuiltIn: CGDisplayIsBuiltin(displayID) != 0,
-            vendorID: CGDisplayVendorNumber(displayID),
-            productID: CGDisplayModelNumber(displayID)
-        )
-    }
-
-    private func onlineDisplayIDs() -> [UInt32] {
-        var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else {
-            return NSScreen.screens.compactMap(\.displayID)
-        }
-
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else {
-            return NSScreen.screens.compactMap(\.displayID)
-        }
-
-        return Array(displays.prefix(Int(count)))
-    }
-
-    private func displayName(displayID: UInt32, screen: NSScreen?) -> String {
-        if let screen, !Self.isGenericDisplayName(screen.localizedName) {
-            return screen.localizedName
-        }
-
-        if let persistentID = persistentID(for: displayID),
-           let identity = DisplayIdentity.identity(forPersistentID: persistentID) {
-            return identity.name
-        }
-
-        if let identity = DisplayIdentity.identity(
-            forVendorID: CGDisplayVendorNumber(displayID),
-            productID: CGDisplayModelNumber(displayID)
-        ) {
-            return identity.name
-        }
-
-        if CGDisplayIsBuiltin(displayID) != 0 {
-            return DisplayIdentity.builtIn.name
-        }
-
-        if let screen {
-            return screen.localizedName
-        }
-
-        return L10n.format("display.name.fallback", "Display %@", String(displayID))
-    }
-
-    private static func isGenericDisplayName(_ name: String) -> Bool {
-        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return normalized.isEmpty || normalized.hasPrefix("display ")
-    }
-
-    private func persistentID(for displayID: UInt32) -> String? {
-        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue(),
-              let string = CFUUIDCreateString(nil, uuid)
-        else {
-            return nil
-        }
-
-        return string as String
     }
 }
 
@@ -279,15 +190,5 @@ final class ScreenDimmingOverlayView: NSView {
         super.resetCursorRects()
         guard obscuresCursor else { return }
         addCursorRect(bounds, cursor: Self.transparentCursor)
-    }
-}
-
-private extension NSScreen {
-    var displayID: UInt32? {
-        guard let value = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return nil
-        }
-
-        return value.uint32Value
     }
 }

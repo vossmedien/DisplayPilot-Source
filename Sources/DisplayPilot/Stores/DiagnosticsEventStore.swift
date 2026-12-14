@@ -7,6 +7,33 @@ final class DiagnosticsEventStore: ObservableObject {
 
     @Published private(set) var events: [DiagnosticsEvent] = []
 
+    // Separate from the exportable diagnostics. Never keep window titles, app
+    // names, command output or clipboard contents in the local activity view.
+    struct Activity: Identifiable {
+        enum Kind {
+            case snap(WindowSnapAction), snapFailed, interrupted, shake, titleClick, merge(Bool)
+            case resumed, fullscreen, gaming, exception
+            case display(failed: Bool), automation(id: String, failed: Bool, dryRun: Bool)
+        }
+        let id = UUID()
+        let date = Date()
+        let kind: Kind
+    }
+
+    @Published private(set) var activities: [Activity] = []
+
+    func recordActivity(_ kind: Activity.Kind) {
+        activities = [Activity(kind: kind)] + activities.prefix(39)
+    }
+
+    func recordRule(id: String, failed: Bool, dryRun: Bool = false) {
+        recordActivity(.automation(id: id, failed: failed, dryRun: dryRun))
+    }
+
+    func clearActivities() {
+        activities.removeAll()
+    }
+
     private let maximumEventCount: Int
 
     init(maximumEventCount: Int = 100) {
@@ -29,6 +56,7 @@ final class DiagnosticsEventStore: ObservableObject {
             return
         }
 
+        if source == "DisplayControl" { recordActivity(.display(failed: level == "error")) }
         let redactionSettings = settings ?? DisplayPilotSettingsStore.shared.settings
         let redactedMessage = PrivacyRedactor.redactSensitiveText(
             trimmedMessage,
@@ -59,6 +87,7 @@ final class DiagnosticsEventStore: ObservableObject {
 
     func clear() {
         events = []
+        clearActivities()
     }
 
     private static func timestamp(for date: Date) -> String {

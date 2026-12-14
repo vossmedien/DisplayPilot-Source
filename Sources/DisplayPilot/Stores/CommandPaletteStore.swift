@@ -124,6 +124,14 @@ final class CommandPaletteStore: ObservableObject {
             return false
         }
         pendingConfirmation = nil
+        if case .snapFocusedWindow = command.request {
+            Task { @MainActor [self] in
+                let result = await runtime.executeAwaitingCompletion(command.request)
+                lastResult = result
+                if result.succeeded { recordUse(command.id) }
+            }
+            return true
+        }
         let result = runtime.execute(command.request)
         lastResult = result
         guard result.succeeded else { return false }

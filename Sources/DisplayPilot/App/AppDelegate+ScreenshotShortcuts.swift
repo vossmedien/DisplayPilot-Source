@@ -4,6 +4,7 @@ import Foundation
 extension AppDelegate {
     func configureScreenshotShortcutOverride(retryAttempt: Int = 0) {
         stopScreenshotShortcutOverride()
+        guard !foregroundPause.blocksShortcuts else { return }
 
         let screenshotState = container.settingsStore.settings.extensions.state(for: .screenshotClipper)
         let configuration = ScreenshotClipperConfiguration(configuration: screenshotState.configuration)

@@ -131,6 +131,8 @@ struct DiagnosticsReportSettingsSection: View {
                 }
             }
 
+            WindowActivityView(automationStore: automationStore)
+
             if !recentEvents.isEmpty {
                 recentEventsSection
             }

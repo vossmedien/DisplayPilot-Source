@@ -194,11 +194,6 @@ final class ClipboardShelfStore: ObservableObject {
         Task { await previewService.clear() }
     }
 
-    func openSettings() {
-        hide()
-        onOpenSettings?()
-    }
-
     func requestSelectionReveal(_ itemID: String) {
         selectionRevealSequence &+= 1
         selectionRevealRequest = ClipboardShelfSelectionRevealRequest(

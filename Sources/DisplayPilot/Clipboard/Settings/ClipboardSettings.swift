@@ -4,7 +4,6 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
     static let minimumStorageBytes: Int64 = 32 * 1_024 * 1_024
     static let maximumStorageBytes: Int64 = 20 * 1_024 * 1_024 * 1_024
     static let defaultStorageBytes: Int64 = 512 * 1_024 * 1_024
-    static let maximumAllowedTextBytes = 20 * 1_024 * 1_024
     static let defaultTextBytes = 2 * 1_024 * 1_024
     static let defaultImageBytes = 25 * 1_024 * 1_024
     static let indefinitePauseThreshold: TimeInterval = 10 * 365 * 86_400
@@ -128,7 +127,7 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
     func normalized() -> ClipboardSettings {
         var value = self
         value.maximumStorageBytes = min(max(maximumStorageBytes, Self.minimumStorageBytes), Self.maximumStorageBytes)
-        value.maximumTextBytes = min(max(maximumTextBytes, 1_024), Self.maximumAllowedTextBytes)
+        value.maximumTextBytes = min(max(maximumTextBytes, 1_024), 20 * 1_024 * 1_024)
         value.maximumImageBytes = min(max(maximumImageBytes, 1_024), 250 * 1_024 * 1_024)
         value.maximumShelfItems = min(max(maximumShelfItems, 10), 100)
         value.excludedBundleIdentifiers = Self.normalizedIdentifiers(excludedBundleIdentifiers)

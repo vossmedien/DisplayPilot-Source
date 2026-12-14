@@ -140,6 +140,13 @@ extension AppDelegate {
             ))
         }
 
+        if case .snapFocusedWindow(let action) = request {
+            let success = await windowLayoutStore.snapFocusedWindowAwaitingCompletion(action)
+            guard success else {
+                return .failure(windowLayoutStore.lastError ?? WindowRecoveryError.geometryNotApplied.localizedDescription)
+            }
+            return .success(windowLayoutStore.lastMessage ?? action.title)
+        }
         if case .applyDisplayPreset(let presetID) = request {
             guard let preset = DisplayPreset.preset(withID: presetID), let store else {
                 return .failure(L10n.string("actions.display.notFound", "Display-Preset nicht gefunden."))
@@ -152,6 +159,10 @@ extension AppDelegate {
                 return .failure(L10n.string("actions.workspace.notFound", "Workspace nicht gefunden."))
             }
             return await container.workspaceAutopilotStore.applyAwaitingCompletion(profile)
+        }
+
+        if case .runAutomation(let ruleID) = request {
+            return await runAutomationActionAwaitingCompletion(ruleID: ruleID)
         }
 
         if case .copyGeneratedText(let text, let title) = request {

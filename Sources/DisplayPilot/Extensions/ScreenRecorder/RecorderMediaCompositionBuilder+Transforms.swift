@@ -9,10 +9,15 @@ extension RecorderMediaCompositionBuilder {
     static func renderSize(
         sourceWidth: Int,
         sourceHeight: Int,
-        maximumDimension: CGFloat? = nil
+        maximumDimension: CGFloat? = nil,
+        maximumWidth: CGFloat? = nil
     ) -> CGSize {
         var width = CGFloat(max(sourceWidth, 2))
         var height = CGFloat(max(sourceHeight, 2))
+        if let maximumWidth, maximumWidth >= 2, width > maximumWidth {
+            height *= maximumWidth / width
+            width = maximumWidth
+        }
         if let maximumDimension,
            maximumDimension >= 2,
            max(width, height) > maximumDimension {

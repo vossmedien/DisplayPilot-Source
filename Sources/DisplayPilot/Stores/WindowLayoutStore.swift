@@ -33,6 +33,7 @@ final class WindowLayoutStore: ObservableObject {
     var autoRestoreTask: Task<Void, Never>?
     var autoRestoreGeneration: UInt64 = 0
     var focusedSpaceRefreshTask: Task<Void, Never>?
+    var focusedActionTask: Task<Bool, Never>?
     var layoutRestoreTask: Task<Void, Never>?
     var layoutRestoreGeneration: UInt64 = 0
     var isSessionSecuritySuspended = false
@@ -165,6 +166,8 @@ final class WindowLayoutStore: ObservableObject {
     }
 
     func cancelPendingLayoutRestore() {
+        focusedActionTask?.cancel()
+        focusedActionTask = nil
         windowTabGroupLayoutManager?.cancelPendingWindowLayoutRestore()
         cancelPendingAutoRestore()
         layoutRestoreGeneration &+= 1

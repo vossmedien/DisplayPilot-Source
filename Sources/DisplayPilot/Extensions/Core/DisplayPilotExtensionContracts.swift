@@ -63,6 +63,13 @@ protocol ExtensionLiveScreenCapturing: ExtensionScreenCapturing {
 
 @MainActor
 protocol ExtensionCommandRunning: AnyObject {
+    func executeAndWait(
+        extensionID: DisplayPilotExtensionID,
+        commandID: ExtensionCommandID,
+        source: ExtensionCommandSource,
+        payload: [String: ExtensionValue]
+    ) async throws -> DisplayPilotExtensionCommandResult
+
     func execute(
         extensionID: DisplayPilotExtensionID,
         commandID: ExtensionCommandID,

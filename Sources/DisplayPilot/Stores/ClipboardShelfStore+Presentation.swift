@@ -34,6 +34,11 @@ extension ClipboardShelfStore {
         }
     }
 
+    func openSettings() {
+        hide()
+        onOpenSettings?()
+    }
+
     func hide() {
         let wasActive = isPresented || presentationTask != nil
         presentationGeneration += 1

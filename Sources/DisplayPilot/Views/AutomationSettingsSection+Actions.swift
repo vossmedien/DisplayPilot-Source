@@ -5,7 +5,7 @@ extension AutomationSettingsSection {
         displayStore.refresh()
         dimmingStore.refreshDisplays()
         scalingStore.refresh(displays: dimmingStore.displays)
-        automationStore.runSelectedRule(context: AutomationContext(
+        let context = AutomationContext(
             displayStore: displayStore,
             inputSwitchStore: inputSwitchStore,
             dimmingStore: dimmingStore,
@@ -41,7 +41,10 @@ extension AutomationSettingsSection {
                     commercialStateStore.featureAccessState(for: descriptor).isAllowed
                 }
             }
-        ))
+        )
+        Task { @MainActor in
+            _ = await automationStore.runSelectedRuleAwaitingCompletion(context: context)
+        }
     }
 
     func exportRules() {

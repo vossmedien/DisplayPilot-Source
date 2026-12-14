@@ -10,7 +10,7 @@ extension SettingsView {
                     .font(.subheadline.weight(.medium))
                     .frame(width: 86, alignment: .leading)
 
-                TextField("192.0.2.10", text: $inputSwitchStore.lgHost)
+                TextField("192.0.2.50", text: $inputSwitchStore.lgHost)
                     .textFieldStyle(.roundedBorder)
 
                 Button {
@@ -41,7 +41,7 @@ extension SettingsView {
                     .font(.subheadline.weight(.medium))
                     .frame(width: 86, alignment: .leading)
 
-                TextField("02:00:00:00:00:01", text: $inputSwitchStore.lgMACAddress)
+                TextField("60:45:e8:33:b7:f6", text: $inputSwitchStore.lgMACAddress)
                     .textFieldStyle(.roundedBorder)
                     .help(L10n.string("settings.macAddress.help", "Für LG Einschalten per Wake-on-LAN."))
             }

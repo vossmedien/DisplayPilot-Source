@@ -5,12 +5,18 @@ import OSLog
 
 @MainActor
 extension WindowDragSnapService {
+    private var allowsEdgeGesture: Bool {
+        guard settings.isDragToEdgeSnapEnabled else { return false }
+        let rule = settings.exceptions.rule(for: moveSource?.bundleIdentifier)
+        return !rule.gaming && !rule.edges
+    }
+
     func updateDragSnapTarget(
         for location: CGPoint,
         flagsRawValue: UInt64,
         timestamp: TimeInterval
     ) {
-        guard let start = dragStartLocation,
+        guard allowsEdgeGesture, moveConfirmed, let start = dragStartLocation,
               hypot(location.x - start.x, location.y - start.y) >= Self.minimumDragDistance
         else {
             resetDragSnapActivation()
@@ -29,7 +35,9 @@ extension WindowDragSnapService {
                     "Constrained drag snap cursor to start display \(lockedVisibleFrame.debugDescription, privacy: .public)"
                 )
             }
-            _ = try? windowLayoutStore.service.constrainFocusedWindow(toVisibleFrame: lockedVisibleFrame)
+            if let moveSource, let service = windowLayoutStore.service as? WindowRecoveryService {
+                _ = try? service.constrainWindow(moveSource, toVisibleFrame: lockedVisibleFrame)
+            }
         }
 
         let candidate = resolvedDragSnapTarget(
@@ -63,7 +71,7 @@ extension WindowDragSnapService {
         flagsRawValue: UInt64,
         timestamp: TimeInterval
     ) -> WindowDragSnapTarget? {
-        guard settings.isDragToEdgeSnapEnabled,
+        guard allowsEdgeGesture,
               let start = dragStartLocation,
               hypot(location.x - start.x, location.y - start.y) >= Self.minimumDragDistance
         else { return nil }
@@ -80,6 +88,16 @@ extension WindowDragSnapService {
                 fallbackStart: start
             )
         )
+        // A quick Option-drop may precede the asynchronous probe. Only
+        // revalidate on an actual edge and only for the original window.
+        if !moveConfirmed {
+            guard candidate != nil, let moveSource,
+                  settings.dragToEdgeInstantActivationModifier.matches(CGEventFlags(rawValue: flagsRawValue)),
+                  permissionChecker.isAccessibilityTrusted(prompt: false),
+                  let live = WindowTargetResolver.revalidateFocusedWindowDuringDrag(moveSource)?.target,
+                  Self.followsPointer(source: moveSource, live: live, from: start, to: location)
+            else { return nil }
+        }
         _ = snapActivationGate.update(
             candidate: candidate,
             timestamp: timestamp,

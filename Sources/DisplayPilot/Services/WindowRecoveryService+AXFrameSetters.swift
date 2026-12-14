@@ -31,7 +31,7 @@ extension WindowRecoveryService {
         to window: AXUIElement,
         geometries: [WindowDragSnapScreenGeometry]
     ) -> Bool {
-        for attempt in 0..<AXGeometryRecoveryPolicy.writeAttempts {
+        for _ in 0..<AXGeometryRecoveryPolicy.writeAttempts {
             if let currentFrame = frame(of: window),
                Self.framesMatch(
                    currentFrame,
@@ -52,11 +52,10 @@ extension WindowRecoveryService {
                 return true
             }
 
-            if attempt + 1 < AXGeometryRecoveryPolicy.writeAttempts {
-                // Some apps acknowledge AX writes before WindowServer geometry has
-                // settled. The next bounded pass corrects the axis changed last.
-                Thread.sleep(forTimeInterval: AXGeometryRecoveryPolicy.writeRetryInterval)
-            }
+            // This is a synchronous compatibility path used by a few legacy
+            // commands. Do not stall the main actor between retries. Gesture
+            // driven placement uses `applyFrameUntilStablyObserved`, which
+            // performs the same observation asynchronously.
         }
 
         // Setter success is not geometry success. Callers only receive true after
@@ -69,7 +68,7 @@ extension WindowRecoveryService {
         to window: AXUIElement,
         geometries: [WindowDragSnapScreenGeometry]
     ) async -> Bool {
-        guard await waitForGeometryQuiescence(on: window) else { return false }
+        guard await waitForGeometryQuiescence(on: window), !Task.isCancelled else { return false }
 
         writeFrame(targetFrame, to: window, geometries: geometries)
         return await verifyStableAppliedFrame(
@@ -83,16 +82,14 @@ extension WindowRecoveryService {
         let startedAt = CFAbsoluteTimeGetCurrent()
         var lastFrame: CGRect?
         var unchangedSince: TimeInterval?
-        var observedFrame = false
 
         while !Task.isCancelled {
             let now = CFAbsoluteTimeGetCurrent()
             if now - startedAt >= AXGeometryRecoveryPolicy.preWriteQuiescenceTimeout {
-                return observedFrame
+                return false
             }
 
             if let currentFrame = frame(of: window) {
-                observedFrame = true
                 if let lastFrame,
                    Self.framesMatch(
                        currentFrame,

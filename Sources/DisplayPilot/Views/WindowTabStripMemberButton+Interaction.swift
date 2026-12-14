@@ -79,3 +79,4 @@ extension WindowTabStripMemberButton {
         NSMenu.popUpContextMenu(makeMenu(), with: event, for: self)
     }
 }
+

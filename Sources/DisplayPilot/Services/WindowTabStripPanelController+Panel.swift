@@ -77,3 +77,4 @@ extension WindowTabStripPanelController {
         return panel
     }
 }
+

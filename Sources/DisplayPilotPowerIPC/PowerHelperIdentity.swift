@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 public enum PowerHelperIdentity {
-    public static let teamID = "UNCONFIGURED-TEAM"
+    public static let teamID = "XXXXXXXXXX"
     public static let helperSuffix = ".power-helper"
     public static let appIdentifiers: Set<String> = [
         "de.vossmedien.DisplayPilot", "de.vossmedien.DisplayPilot.internal", "de.vossmedien.DisplayPilot.qa"

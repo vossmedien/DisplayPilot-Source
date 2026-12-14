@@ -11,7 +11,7 @@ final class DisplayIdentityTests: XCTestCase {
     func testDisplayIdentityFallsBackToHardwareSignature() {
         let display = DimmableDisplay(
             id: 4,
-            persistentID: "00000000-0000-4000-8000-000000000004",
+            persistentID: "C34D8D77-1768-482A-AA6C-5263A0B7B37A",
             name: "Display 4",
             frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
             isBuiltIn: false,

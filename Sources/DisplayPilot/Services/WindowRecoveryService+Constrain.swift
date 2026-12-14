@@ -2,12 +2,12 @@ import CoreGraphics
 import Foundation
 
 extension WindowRecoveryService {
-    func constrainFocusedWindow(toVisibleFrame visibleFrame: CGRect) throws -> Bool {
+    func constrainWindow(_ target: WindowActionTarget, toVisibleFrame visibleFrame: CGRect) throws -> Bool {
         guard isAccessibilityTrusted(prompt: false) else {
             throw WindowRecoveryError.accessibilityPermissionRequired
         }
 
-        guard let window = focusedWindow(),
+        guard let window = WindowTargetResolver.revalidateFocusedWindowDuringDrag(target)?.window,
               let frame = frame(of: window)
         else {
             return false

@@ -9,9 +9,7 @@ struct WindowDragSnapEventSample: Sendable {
     let undoSnapshot: WindowGestureUndoSnapshot?
     let shakeSnapshot: WindowShakeGestureRecognizer?
 
-    var type: CGEventType {
-        CGEventType(rawValue: typeRawValue) ?? .null
-    }
+    var type: CGEventType { CGEventType(rawValue: typeRawValue) ?? .null }
 }
 
 struct WindowDragSnapDeliveryMetrics: Equatable, Sendable {
@@ -124,7 +122,8 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
     private var dragToEdgeThreshold: CGFloat = 18
     private var geometries: [WindowDragSnapScreenGeometry] = []
     private var dragStartVisibleFrame: CGRect?
-    private var isPointerGestureActive = false
+    private var mouseDownTime: TimeInterval?
+    private var allowsDisplayLock = false
     private var latestFlagsRawValue: UInt64 = 0
     private var latestLocation: CGPoint?
 
@@ -143,23 +142,30 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
     func reset() {
         lock.withLock {
             dragStartVisibleFrame = nil
-            isPointerGestureActive = false
+            mouseDownTime = nil
+            allowsDisplayLock = false
             latestFlagsRawValue = 0
             latestLocation = nil
         }
     }
 
-    func inputSnapshot() -> WindowDragSnapInputSnapshot {
+    func inputSnapshot(startedAt timestamp: TimeInterval? = nil) -> WindowDragSnapInputSnapshot {
         lock.withLock {
             WindowDragSnapInputSnapshot(
-                isPointerGestureActive: isPointerGestureActive,
+                isPointerGestureActive: mouseDownTime != nil && (timestamp == nil || mouseDownTime == timestamp),
                 flagsRawValue: latestFlagsRawValue,
                 location: latestLocation
             )
         }
     }
 
-    func prepare(_ event: CGEvent, type: CGEventType) -> CGPoint {
+    func confirmWindowMove(startedAt timestamp: TimeInterval) {
+        lock.withLock {
+            if mouseDownTime == timestamp { allowsDisplayLock = true }
+        }
+    }
+
+    func prepare(_ event: CGEvent, type: CGEventType, timestamp: TimeInterval = 0) -> CGPoint {
         lock.withLock {
             let appKitLocation = WindowDragSnapCoordinateMapper.appKitPoint(
                 fromQuartz: event.location,
@@ -168,16 +174,17 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
 
             switch type {
             case .leftMouseDown:
-                isPointerGestureActive = true
+                mouseDownTime = timestamp
+                allowsDisplayLock = false
                 latestFlagsRawValue = event.flags.rawValue
                 latestLocation = appKitLocation
                 dragStartVisibleFrame = visibleFrame(containingOrNear: appKitLocation)
-            case .leftMouseDragged:
-                if isPointerGestureActive {
-                    latestFlagsRawValue = event.flags.rawValue
-                    latestLocation = appKitLocation
-                }
-                if let clampedLocation = lockedDisplayLocation(for: appKitLocation, flags: event.flags),
+            case .leftMouseDragged, .flagsChanged:
+                guard mouseDownTime != nil else { return appKitLocation }
+                latestFlagsRawValue = event.flags.rawValue
+                latestLocation = appKitLocation
+                if type == .leftMouseDragged,
+                   let clampedLocation = lockedDisplayLocation(for: appKitLocation, flags: event.flags),
                    clampedLocation != appKitLocation {
                     let quartzLocation = WindowDragSnapCoordinateMapper.quartzPoint(
                         fromAppKit: clampedLocation,
@@ -188,15 +195,10 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
                     latestLocation = clampedLocation
                     return clampedLocation
                 }
-            case .flagsChanged:
-                if isPointerGestureActive {
-                    latestFlagsRawValue = event.flags.rawValue
-                    latestLocation = appKitLocation
-                }
             case .leftMouseUp:
                 latestFlagsRawValue = event.flags.rawValue
                 latestLocation = appKitLocation
-                isPointerGestureActive = false
+                mouseDownTime = nil
                 dragStartVisibleFrame = nil
             default:
                 break
@@ -207,7 +209,7 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
     }
 
     private func lockedDisplayLocation(for location: CGPoint, flags: CGEventFlags) -> CGPoint? {
-        guard keepsDragSnapOnStartDisplayWithModifier,
+        guard allowsDisplayLock, keepsDragSnapOnStartDisplayWithModifier,
               flags.contains(.maskCommand),
               let dragStartVisibleFrame
         else {

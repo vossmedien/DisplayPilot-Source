@@ -36,7 +36,7 @@ extension ExtensionPlatformStore {
     }
 
     func configureHotKeys(reservedShortcuts: Set<AppHotKey>) {
-        guard isStarted, wantsToRun, !isStopping, !isSessionSecuritySuspended else {
+        guard !pausesAppShortcuts, isStarted, wantsToRun, !isStopping, !isSessionSecuritySuspended else {
             unregisterHotKeys()
             return
         }

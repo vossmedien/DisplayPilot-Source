@@ -122,7 +122,7 @@ struct WindowDragMergeSnapshot: Equatable, Sendable {
     }
 
     @MainActor
-    private func target(for entry: Entry) -> WindowActionTarget? {
+    func target(for entry: Entry) -> WindowActionTarget? {
         guard let application = NSRunningApplication(
             processIdentifier: entry.processIdentifier
         ),
@@ -162,7 +162,8 @@ final class WindowDragMergeSnapshotExecutor: @unchecked Sendable {
 
     func capture(
         geometries: [WindowDragSnapScreenGeometry],
-        excludingProcessIdentifier: pid_t
+        excludingProcessIdentifier: pid_t,
+        includingWindowID: CGWindowID? = nil
     ) async -> WindowDragMergeSnapshot? {
         let requestGeneration = nextGeneration()
         return await withCheckedContinuation { continuation in
@@ -173,7 +174,8 @@ final class WindowDragMergeSnapshotExecutor: @unchecked Sendable {
                 }
                 let snapshot = WindowDragMergeSnapshot.capture(
                     geometries: geometries,
-                    excludingProcessIdentifier: excludingProcessIdentifier
+                    excludingProcessIdentifier: excludingProcessIdentifier,
+                    includingWindowID: includingWindowID
                 )
                 continuation.resume(
                     returning: self.isCurrent(requestGeneration) ? snapshot : nil

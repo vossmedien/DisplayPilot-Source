@@ -1,6 +1,7 @@
 import Foundation
 
 extension AutomationStore {
+
     func perform(_ action: AutomationAction, context: AutomationContext) throws {
         guard action.requiredFeatureIDs.allSatisfy(context.featureAccessProvider) else {
             throw AutomationError.featureUnavailable
@@ -28,13 +29,22 @@ extension AutomationStore {
                 throw AutomationError.missingWindowLayout
             }
         case .snapFocusedWindow(let action):
-            context.windowLayoutStore.snapFocusedWindow(action)
+            guard context.windowLayoutStore.snapFocusedWindow(action) else {
+                throw AutomationError.actionFailed(context.windowLayoutStore.lastError
+                    ?? WindowRecoveryError.geometryNotApplied.localizedDescription)
+            }
         case .applyWindowSnapPreset(let presetID):
             try applyWindowSnapPreset(presetID, context: context)
         case .moveFocusedWindowToDisplay(let displayID):
-            context.windowLayoutStore.moveFocusedWindow(toDisplayID: displayID)
+            guard context.windowLayoutStore.moveFocusedWindow(toDisplayID: displayID) else {
+                throw AutomationError.actionFailed(context.windowLayoutStore.lastError
+                    ?? WindowRecoveryError.geometryNotApplied.localizedDescription)
+            }
         case .undoLastWindowChange:
-            context.windowLayoutStore.undoLastFocusedWindowChange()
+            guard context.windowLayoutStore.undoLastFocusedWindowChange() else {
+                throw AutomationError.actionFailed(context.windowLayoutStore.lastError
+                    ?? WindowRecoveryError.geometryNotApplied.localizedDescription)
+            }
         case .openDisplaySettings:
             SystemSettingsService.openDisplaySettings()
         case .setAlwaysAwake(let isEnabled):
@@ -132,7 +142,7 @@ extension AutomationStore {
         context.dimmingStore.setBrightness(value, for: display.id)
     }
 
-    private func setScaling(displayID: String, optionID: String, context: AutomationContext) throws {
+    func setScaling(displayID: String, optionID: String, context: AutomationContext) throws {
         guard let display = context.dimmingStore.displays.first(where: { Self.displayKeys(for: $0).contains(displayID) }) else {
             throw AutomationError.missingDisplay
         }
@@ -149,8 +159,10 @@ extension AutomationStore {
         guard let preset = context.windowLayoutStore.customSnapPreset(withID: presetID) else {
             throw AutomationError.missingWindowSnapPreset
         }
-
-        context.windowLayoutStore.applyCustomSnapPreset(preset)
+        guard context.windowLayoutStore.applyCustomSnapPreset(preset) else {
+            throw AutomationError.actionFailed(context.windowLayoutStore.lastError
+                ?? WindowRecoveryError.geometryNotApplied.localizedDescription)
+        }
     }
 
 }
@@ -169,6 +181,7 @@ enum AutomationError: LocalizedError {
     case extensionUnavailable
     case workspaceRequiresConfirmation
     case featureUnavailable
+    case actionFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -201,6 +214,8 @@ enum AutomationError: LocalizedError {
             L10n.string("automation.error.workspaceConfirmation", "Workspace enthält riskante App-Aktionen und benötigt eine Bestätigung in DisplayPilot.")
         case .featureUnavailable:
             L10n.string("actions.feature.unavailable", "Diese Funktion ist derzeit nicht verfügbar.")
+        case .actionFailed(let message):
+            message
         }
     }
 }

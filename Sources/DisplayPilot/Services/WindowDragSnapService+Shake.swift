@@ -48,6 +48,7 @@ extension WindowDragSnapService {
             undoSnapshot: undoSnapshot
         )
         if isShakeHUDActive {
+            DiagnosticsEventStore.shared.recordActivity(.shake)
             lastShakePresentationAt = timestamp
             resetDragSnapActivation()
             overlayController.hide()

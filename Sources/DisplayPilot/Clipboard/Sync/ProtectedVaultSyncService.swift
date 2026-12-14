@@ -157,7 +157,7 @@ actor ProtectedVaultSyncService {
 
     private func loadJournal() async throws -> ProtectedVaultSyncJournal {
         guard let data = try await repository.syncMetadata(
-            scope: transport.scope, for: ProtectedVaultSyncJournal.metadataName
+            scope: transport.scope, for: ProtectedVaultSyncJournal.metadataKey
         ) else { return ProtectedVaultSyncJournal() }
         guard data.count <= 1_024 * 1_024 else { throw ClipboardSyncError.invalidPayload }
         return try PropertyListDecoder().decode(ProtectedVaultSyncJournal.self, from: data)
@@ -167,7 +167,7 @@ actor ProtectedVaultSyncService {
         try await repository.setSyncMetadata(
             PropertyListEncoder().encode(value),
             scope: transport.scope,
-            for: ProtectedVaultSyncJournal.metadataName
+            for: ProtectedVaultSyncJournal.metadataKey
         )
     }
 
