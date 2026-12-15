@@ -4,9 +4,13 @@ DisplayPilot bündelt Monitor-Helligkeitssteuerung (DDC/CI), Fensterlayouts auf 
 
 [DisplayPilot für Mac](https://displaypilot-mac.vossmedien.de/) · [Audiomixer ausprobieren](https://displaypilot-mac.vossmedien.de/#live) · [English](https://displaypilot-mac.vossmedien.de/?lang=en)
 
-## Verfügbarkeit für macOS
+## DisplayPilot für Mac laden
 
-Der Installer der Version 0.1.0 hat die aktuelle Paketprüfung nicht bestanden. Bitte verwende ihn nicht. Bis zur Freigabe der nächsten Version kannst du die [interaktive Demo](https://displaypilot-mac.vossmedien.de/#demo) ausprobieren oder die App aus dem Quellcode bauen.
+[DMG für Apple Silicon laden](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.1.1/DisplayPilot-0.1.1-macOS-arm64.dmg) · [SHA-256](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.1.1/SHA256SUMS.txt) · [Versionsverlauf](https://displaypilot-mac.vossmedien.de/#changelog)
+
+Ab macOS 26. Öffne das DMG und ziehe DisplayPilot nach „Programme“. Falls du die fehlerhafte Ausgabe 0.1.0 geladen hast, ersetze sie durch 0.1.1 oder neuer.
+
+[Mac download and release history in English](https://displaypilot-mac.vossmedien.de/?lang=en#changelog)
 
 ## Aus dem Quellcode bauen
 
