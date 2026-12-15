@@ -2,13 +2,11 @@
 
 DisplayPilot bündelt Monitor-Helligkeitssteuerung (DDC/CI), Fensterlayouts auf mehreren Bildschirmen, Zwischenablage mit Schutzregeln und lokale Bildschirmaufnahmen in der macOS-Menüleiste.
 
-## Download (macOS)
+[DisplayPilot für Mac](https://displaypilot-mac.vossmedien.de/) · [Audiomixer ausprobieren](https://displaypilot-mac.vossmedien.de/#live) · [English](https://displaypilot-mac.vossmedien.de/?lang=en)
 
-Fertig gepackte, Apple Developer ID signierte und notarisierte `.dmg`-Installer stehen unter **[GitHub Releases](https://github.com/vossmedien/DisplayPilot-Source/releases/latest)** bereit:
+## Verfügbarkeit für macOS
 
-1. `DisplayPilot-<version>-macOS-arm64.dmg` herunterladen (Prüfsumme in `SHA256SUMS.txt`).
-2. DMG öffnen und **DisplayPilot.app** in den Ordner **Programme** (`Applications`) ziehen.
-3. App starten – die Open-Source-Fassung läuft vollständig lokal ohne kommerziellen Lizenzserver, ohne Telemetrie und ohne vorbefüllte persönliche Konten.
+Der Installer der Version 0.1.0 hat die aktuelle Paketprüfung nicht bestanden. Bitte verwende ihn nicht. Bis zur Freigabe der nächsten Version kannst du die [interaktive Demo](https://displaypilot-mac.vossmedien.de/#demo) ausprobieren oder die App aus dem Quellcode bauen.
 
 ## Aus dem Quellcode bauen
 
