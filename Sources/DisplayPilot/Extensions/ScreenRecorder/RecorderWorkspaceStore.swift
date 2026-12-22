@@ -2,7 +2,6 @@
 import AppKit
 import AVFoundation
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCapture
 import RecorderCore
@@ -53,8 +52,6 @@ final class RecorderWorkspaceStore: ObservableObject {
     let exportStore: RecorderExportStore
     let hubStore: RecorderHubStore
     let aiStore: RecorderAIStore
-    let productAccessProvider: @MainActor (ProductCapability) -> Bool
-
     let settingsStore: DisplayPilotSettingsStore
     let selectionCoordinator: ScreenSelectionCoordinator
     let projectLibrary: RecorderProjectLibrary
@@ -68,31 +65,30 @@ final class RecorderWorkspaceStore: ObservableObject {
     var mediaPermissionRequestTask: Task<Void, Never>?
     var pendingMediaPermissionRequests: [RecorderMediaPermissionRequestKind] = []
     var hasRequestedRecorderInputMonitoring = false
+    lazy var noticePresenter: @MainActor (String, String) -> Void = { [failureToast = ScreenTextCaptureToastPanelController()] title, message in
+        failureToast.showFailure(title: title, message: message)
+    }
 
     init(
         settingsStore: DisplayPilotSettingsStore,
         selectionCoordinator: ScreenSelectionCoordinator,
-        projectLibrary: RecorderProjectLibrary = RecorderProjectLibrary(),
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        projectLibrary: RecorderProjectLibrary = RecorderProjectLibrary()
     ) {
         self.settingsStore = settingsStore
         self.selectionCoordinator = selectionCoordinator
         self.projectLibrary = projectLibrary
-        self.productAccessProvider = productAccessProvider
         editorStore = RecorderProjectEditorStore(
-            projectStore: projectLibrary.projectStore,
-            productAccessProvider: productAccessProvider
+            projectStore: projectLibrary.projectStore
         )
         previewStore = RecorderPreviewStore()
         exportStore = RecorderExportStore()
-        hubStore = RecorderHubStore(productAccessProvider: productAccessProvider)
-        aiStore = RecorderAIStore(productAccessProvider: productAccessProvider)
+        hubStore = RecorderHubStore()
+        aiStore = RecorderAIStore()
         previewStore.bind(to: editorStore)
     }
 
     var canStart: Bool {
-        allows(.createRecording)
-            && selectedSource != nil
+        selectedSource != nil
             && selectedSource?.mode == sourceMode
             && selectedSource?.isStructurallyValid == true
             && optionalMediaPermissionsReady
@@ -118,14 +114,12 @@ final class RecorderWorkspaceStore: ObservableObject {
     }
 
     var canEditProject: Bool {
-        allows(.editProject) && !selectedProjectRequiresRecoveryReview
+        !selectedProjectRequiresRecoveryReview
     }
 
     var canTranscribeOrAnalyze: Bool {
-        allows(.transcribeOrAnalyze) && !selectedProjectRequiresRecoveryReview
+        !selectedProjectRequiresRecoveryReview
     }
-    var canUploadToHub: Bool { allows(.uploadToHub) }
-
     var canMoveProjectToTrash: Bool {
         !sessionState.isCapturing
             && lifecycleOperation == nil
@@ -134,10 +128,6 @@ final class RecorderWorkspaceStore: ObservableObject {
             && !aiStore.jobState.isRunning
             && !exportStore.preventsProjectSwitch
             && !hubStore.uploadState.isActive
-    }
-
-    func allows(_ capability: ProductCapability) -> Bool {
-        productAccessProvider(capability)
     }
 
     func resetForNewRecording() {
@@ -160,20 +150,12 @@ final class RecorderWorkspaceStore: ObservableObject {
         selectedSection = section
     }
 
-    func reconcileSelectedSourceWithMode() {
-        guard !sessionState.isCapturing,
-              selectedSource?.mode != sourceMode
-        else { return }
-        selectedSource = nil
-        selectedContentFilter = nil
-        sessionState = .idle
-        errorMessage = nil
-        statusMessage = nil
-    }
-
     func selectSource() async {
-        guard requireRecordingProductAccess() else { return }
         guard !sessionState.isCapturing else { return }
+        if sessionState == .selectingSource {
+            contentPicker.requestNativeFallback()
+            return
+        }
         sessionState = .selectingSource
         errorMessage = nil
         do {

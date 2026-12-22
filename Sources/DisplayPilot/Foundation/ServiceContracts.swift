@@ -12,6 +12,11 @@ protocol ScreenDimmingControlling: AnyObject {
     func currentDisplays() -> [DimmableDisplay]
     func applyVisualBrightness(_ brightness: Double, to displayID: UInt32)
     func removeMissingDisplayOverlays(activeDisplayIDs: Set<UInt32>)
+    func restoreCursorVisibility()
+}
+
+extension ScreenDimmingControlling {
+    func restoreCursorVisibility() {}
 }
 
 protocol LGDiscovering: Sendable {

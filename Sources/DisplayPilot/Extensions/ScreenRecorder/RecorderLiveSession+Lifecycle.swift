@@ -23,9 +23,10 @@ extension RecorderLiveSession {
             throw RecorderLiveSessionError.invalidState
         }
         if stoppedFromRecording {
+            let requestedAt = CMClockGetTime(CMClockGetHostTimeClock())
             try await stopCaptureSources()
             guard state == .recording else { throw RecorderLiveSessionError.invalidState }
-            let boundary = try await segmentBoundary()
+            let boundary = try await segmentBoundary(requestedAt: requestedAt)
             guard state == .recording else { throw RecorderLiveSessionError.invalidState }
             _ = try await timeline.stop(at: boundary)
             guard state == .recording else { throw RecorderLiveSessionError.invalidState }
@@ -105,10 +106,11 @@ extension RecorderLiveSession {
     }
 
     private func performInterruption(failureCode: String) async -> String {
+        let requestedAt = CMClockGetTime(CMClockGetHostTimeClock())
         try? await stopCaptureSources()
 
         if writer != nil {
-            if let boundary = try? await segmentBoundary() {
+            if let boundary = try? await segmentBoundary(requestedAt: requestedAt) {
                 let timelineState = await timeline.currentState()
                 if timelineState == .recording {
                     _ = try? await timeline.pause(at: boundary)
@@ -149,6 +151,9 @@ extension RecorderLiveSession {
             _ = await finalization.result
             segmentFinalizationTask = nil
         }
+        _ = await retirementTask?.result
+        await retiringSegment?.writer.cancel()
+        retiringSegment = nil
         let writerToCancel = writer
         let cursorWriterToCancel = cursorWriter
         writer = nil
@@ -160,7 +165,8 @@ extension RecorderLiveSession {
     }
 
     func metrics() async -> RecorderLiveMetrics {
-        if let available = try? bundleURL.resourceValues(
+        if let available = try? RecorderVolumeCapacity.freshValues(
+            of: bundleURL,
             forKeys: [.volumeAvailableCapacityForImportantUsageKey]
         ).volumeAvailableCapacityForImportantUsage {
             latestAvailableBytes = available
@@ -182,7 +188,8 @@ extension RecorderLiveSession {
             observedScreenFrames: performance.observedScreenFrames,
             droppedFrames: performance.droppedScreenFrames,
             droppedNonScreenSamples: performance.droppedNonScreenSamples,
-            interruptionCode: interruptionReason
+            interruptionCode: interruptionReason,
+            microphoneDisconnected: microphoneDisconnected
         )
     }
 
@@ -196,6 +203,11 @@ extension RecorderLiveSession {
             }
         )
         self.receiver = receiver
+        if let microphoneDeviceID = validatedConfiguration.encoding.microphoneDeviceID {
+            microphoneMonitor = RecorderMicrophoneMonitor(deviceID: microphoneDeviceID) { [weak self] in
+                await self?.noteMicrophoneDisconnected()
+            }
+        }
         if let cameraDeviceID = validatedConfiguration.encoding.cameraDeviceID {
             cameraCapture = try RecorderCameraCapture(
                 deviceID: cameraDeviceID,
@@ -219,25 +231,15 @@ extension RecorderLiveSession {
             now: Date()
         )
         nextSegmentIndex += 1
-        var streams: Set<CaptureStreamKind> = [.screen]
-        if configuration.capturesSystemAudio { streams.insert(.systemAudio) }
-        if validatedConfiguration.encoding.microphoneDeviceID != nil { streams.insert(.microphone) }
-        if cameraCapture != nil { streams.insert(.camera) }
-        writer = try RecorderSegmentMediaWriter(
-            workspace: workspace,
-            encoding: validatedConfiguration.encoding,
-            streams: streams,
-            cameraDimensions: cameraCapture?.dimensions
-        )
-        if validatedConfiguration.encoding.cursorCapture == .metadata {
-            cursorWriter = try RecorderCursorEventWriter(
-                workspace: workspace
-            )
-        }
+        writer = try makeSegmentWriter(workspace)
+        cursorWriter = try makeCursorWriter(workspace)
         activeWorkspace = workspace
     }
 
     func finalizeCurrentSegment() async throws {
+        // The segment before the running one has to be durable first. A failure
+        // there stays recoverable and must not lose the running segment.
+        _ = await retirementTask?.result
         if let segmentFinalizationTask {
             try await segmentFinalizationTask.value
             return
@@ -257,7 +259,8 @@ extension RecorderLiveSession {
         guard let writer, let workspace = activeWorkspace else {
             throw RecorderLiveSessionError.invalidState
         }
-        var roles = try await writer.finish()
+        var roles = try await writer.finish(endingAt: segmentEndTime)
+        segmentEndTime = nil
         let metrics = await writer.metrics()
         if try await cursorWriter?.finish() == true {
             roles.insert(.cursorEvents)
@@ -292,24 +295,5 @@ extension RecorderLiveSession {
         activeWorkspace = nil
     }
 
-    private func finalizedScreenDurationMs(
-        in workspace: CaptureSegmentWorkspace
-    ) async throws -> Int64 {
-        let duration = try await AVURLAsset(
-            url: workspace.artifactURL(for: .screenVideo)
-        ).load(.duration)
-        guard duration.isValid, duration.isNumeric, !duration.isIndefinite, duration > .zero else {
-            throw RecorderLiveSessionError.projectCouldNotBeFinalized
-        }
-        let milliseconds = CMTimeConvertScale(
-            duration,
-            timescale: 1_000,
-            method: .roundHalfAwayFromZero
-        ).value
-        guard milliseconds > 0 else {
-            throw RecorderLiveSessionError.projectCouldNotBeFinalized
-        }
-        return milliseconds
-    }
 
 }

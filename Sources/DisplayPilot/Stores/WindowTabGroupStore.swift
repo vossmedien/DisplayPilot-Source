@@ -51,19 +51,16 @@ final class WindowTabGroupStore: ObservableObject {
     let settingsStore: DisplayPilotSettingsStore
     let windowService: any WindowTabGroupWindowManaging
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     var onObservedApplicationsChanged: (@MainActor () -> Void)?
 
     init(
         settingsStore: DisplayPilotSettingsStore,
         windowService: any WindowTabGroupWindowManaging,
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.settingsStore = settingsStore
         self.windowService = windowService
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
         let groups = settingsStore.settings.windowManagement.windowTabGroups
         self.groups = groups
         self.observedBundleIdentifiers = Self.bundleIdentifiers(in: groups)
@@ -87,10 +84,7 @@ final class WindowTabGroupStore: ObservableObject {
     var allowsWindowLayoutGroupRestore: Bool {
         guard !isSessionSecuritySuspended, !Task.isCancelled else { return false }
         return featureAccessProvider(.windowTabGroups)
-            || (
-                WorkspaceFeatureRecoveryContext.permits(.windowTabGroups)
-                    && recoveryAccessProvider(.windowTabGroups)
-            )
+            || WorkspaceFeatureRecoveryContext.permits(.windowTabGroups)
     }
 
     func beginSessionSecuritySuspension() {

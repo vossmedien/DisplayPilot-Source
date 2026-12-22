@@ -25,6 +25,8 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
     var maximumShelfItems: Int
     var pastesOnSelection: Bool
     var showsSourceApplication: Bool
+    /// Off by default: loading a preview contacts the copied address.
+    var showsWebPreviews: Bool
     var overlayStyle: ClipboardOverlayStyle
     var cutConfirmationMode: ClipboardCutConfirmationMode
     var isOCREnabled: Bool
@@ -63,6 +65,7 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
         maximumShelfItems: Int = 30,
         pastesOnSelection: Bool = true,
         showsSourceApplication: Bool = true,
+        showsWebPreviews: Bool = false,
         overlayStyle: ClipboardOverlayStyle = .compact,
         cutConfirmationMode: ClipboardCutConfirmationMode = .visual,
         isOCREnabled: Bool = false,
@@ -98,6 +101,7 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
         self.maximumShelfItems = maximumShelfItems
         self.pastesOnSelection = pastesOnSelection
         self.showsSourceApplication = showsSourceApplication
+        self.showsWebPreviews = showsWebPreviews
         self.overlayStyle = overlayStyle
         self.cutConfirmationMode = cutConfirmationMode
         self.isOCREnabled = isOCREnabled
@@ -226,7 +230,7 @@ struct ClipboardSettings: Codable, Equatable, Sendable {
         case isEnabled, hasAcceptedPrivacyDisclosure, pausedUntil, retention, maximumStorageBytes
         case maximumTextBytes, maximumImageBytes, ignoresConfidentialContent, ignoresTransientContent
         case excludedBundleIdentifiers, excludedPasteboardTypes, appRules, isShelfEnabled, shelfHotKey, maximumShelfItems
-        case pastesOnSelection, showsSourceApplication, overlayStyle, cutConfirmationMode, isOCREnabled
+        case pastesOnSelection, showsSourceApplication, showsWebPreviews, overlayStyle, cutConfirmationMode, isOCREnabled
         case isTextExpansionEnabled, syncProvider, syncsHistory
         case syncsProtectedVaultToICloud, syncsProtectedVaultToDevices
         case isOnDeviceCategorizationEnabled, isMCPEnabled, agentAccess

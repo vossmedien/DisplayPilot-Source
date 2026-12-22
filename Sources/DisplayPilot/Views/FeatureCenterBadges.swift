@@ -18,32 +18,6 @@ struct FeatureEnergyBadge: View {
             ))
     }
 }
-struct FeatureTierBadge: View {
-    let requiredTier: DisplayPilotProductTier
-    let currentTier: DisplayPilotProductTier
-    let accessState: DisplayPilotFeatureAccessState
-
-    var body: some View {
-        Label(title, systemImage: requiredTier.systemImage)
-            .featureCenterFont(.caption2, weight: .semibold)
-            .foregroundStyle(accessState.isAllowed ? Color.secondary : Color.orange)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background((accessState.isAllowed ? Color.secondary : Color.orange).opacity(0.10), in: Capsule())
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var title: String {
-        guard accessState.isAllowed else {
-            return L10n.format("feature.tier.required", "%@ erforderlich", requiredTier.title)
-        }
-        if requiredTier == .pro, currentTier == .managedFull {
-            return L10n.string("feature.tier.proIncluded", "Pro · enthalten")
-        }
-        return requiredTier.title
-    }
-}
-
 struct FeatureRelationshipSummary: View {
     let descriptor: DisplayPilotFeatureDescriptor
     let settings: DisplayPilotSettings

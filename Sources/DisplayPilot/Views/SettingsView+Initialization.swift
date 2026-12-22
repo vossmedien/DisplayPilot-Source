@@ -1,13 +1,6 @@
 import SwiftUI
 
 extension SettingsView {
-    static func permittedInitialSection(
-        _ requestedSection: SettingsSection?,
-        allowsApplicationRuntime: Bool
-    ) -> SettingsSection? {
-        allowsApplicationRuntime ? requestedSection : .license
-    }
-
     static func initialExpandedGroups(
         for section: SettingsSection?
     ) -> Set<SettingsSectionGroup> {
@@ -19,7 +12,6 @@ extension SettingsView {
     }
 
     func refreshSettingsData() {
-        guard commercialStateStore.allowsApplicationRuntime else { return }
         dimmingStore.refreshDisplays()
         let hasExternalDisplays = dimmingStore.displays.contains { !$0.isBuiltIn }
         if inputSwitchStore.ddcDiagnostics.isEmpty, hasExternalDisplays {

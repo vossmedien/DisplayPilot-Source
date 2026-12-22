@@ -21,16 +21,31 @@ extension FocusedMediaKeyService {
         event: CGEvent,
         functionKeysAreStandard: () -> Bool = { FocusedMediaKeyService.functionKeysAreStandard() }
     ) -> MediaKeyPress? {
+        guard let mediaEvent = mediaKeyEvent(
+            type: type,
+            event: event,
+            functionKeysAreStandard: functionKeysAreStandard
+        ), !mediaEvent.isKeyUp else {
+            return nil
+        }
+        return mediaEvent.press
+    }
+
+    nonisolated static func mediaKeyEvent(
+        type: CGEventType,
+        event: CGEvent,
+        functionKeysAreStandard: () -> Bool = { FocusedMediaKeyService.functionKeysAreStandard() }
+    ) -> MediaKeyEvent? {
         if type == .keyDown {
             guard isBrightnessFunctionKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) else {
                 return nil
             }
-            return MediaKeyPress.from(
-                type: type,
+            return MediaKeyPress.mediaEvent(
+                from: type,
                 event: event,
                 functionKeysAreStandard: functionKeysAreStandard()
             )
         }
-        return MediaKeyPress.from(type: type, event: event)
+        return MediaKeyPress.mediaEvent(from: type, event: event)
     }
 }

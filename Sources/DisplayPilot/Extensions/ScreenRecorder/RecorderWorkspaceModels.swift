@@ -179,6 +179,7 @@ struct RecorderLiveMetrics: Equatable, Sendable {
     var droppedFrames: Int64 = 0
     var droppedNonScreenSamples: Int64 = 0
     var interruptionCode: String?
+    var microphoneDisconnected = false
 
     var formattedDuration: String {
         let seconds = max(0, elapsedMs / 1_000)

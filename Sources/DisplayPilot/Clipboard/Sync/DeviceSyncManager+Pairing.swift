@@ -80,7 +80,7 @@ extension DeviceSyncManager {
             agreementPublicKeyDER: identity.agreementPublicKeyDER,
             encryptedAlias: encryptedAlias
         )
-        let bootstrapAuthorization = try await bootstrapAuthorization()
+        let bootstrapAuthorization = bootstrapAuthorization()
         try mutationGate.validate(mutation)
         let _: DeviceSyncEmptyResponse = try await api.send(
             path: "v1/sync/pairing/join",

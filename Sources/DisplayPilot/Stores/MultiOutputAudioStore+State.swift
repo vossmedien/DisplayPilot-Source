@@ -15,6 +15,8 @@ extension MultiOutputAudioStore {
         var previousHardwareVolumeByUID: [String: Double] = [:]
         /// A TV's own (webOS) volume before a calibration raised it; kept until restored.
         var previousExternalVolumeByUID: [String: Double] = [:]
+        /// What the calibration last set on a raised TV, to notice a later user change.
+        var raisedExternalVolumeByUID: [String: Double] = [:]
         var masterGain: Double = 1
         var isMasterMuted = false
         /// Devices that were muted before playing together; muted again afterwards.
@@ -40,6 +42,9 @@ extension MultiOutputAudioStore {
             ) ?? [:]
             previousExternalVolumeByUID = try container.decodeIfPresent(
                 [String: Double].self, forKey: .previousExternalVolumeByUID
+            ) ?? [:]
+            raisedExternalVolumeByUID = try container.decodeIfPresent(
+                [String: Double].self, forKey: .raisedExternalVolumeByUID
             ) ?? [:]
             masterGain = try container.decodeIfPresent(Double.self, forKey: .masterGain) ?? 1
             isMasterMuted = try container.decodeIfPresent(Bool.self, forKey: .isMasterMuted) ?? false

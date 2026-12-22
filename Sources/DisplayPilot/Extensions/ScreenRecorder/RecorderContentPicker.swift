@@ -38,6 +38,8 @@ final class RecorderContentPicker: NSObject, @preconcurrency SCContentSharingPic
     private var fallbackTask: Task<Void, Never>?
     private var isNativeFallbackPresented = false
     private let picker = SCContentSharingPicker.shared
+    lazy var presentSystemPicker: () -> Void = { [picker] in picker.present() }
+    var nativeFallbackRequested: ((RecorderSourceMode) -> Void)?
 
     override init() {
         super.init()
@@ -79,23 +81,26 @@ final class RecorderContentPicker: NSObject, @preconcurrency SCContentSharingPic
                     self.picker.isActive = true
                     await Task.yield()
                     // The mode is already constrained by allowedPickerModes.
-                    self.picker.present()
-                    self.fallbackTask?.cancel()
-                    self.fallbackTask = Task { @MainActor [weak self] in
-                        try? await Task.sleep(for: .seconds(4))
-                        guard !Task.isCancelled,
-                              let self,
-                              self.continuation != nil
-                        else { return }
-                        // Recover from a silent system picker with a native list backed by the same API.
-                        self.isNativeFallbackPresented = true
-                        self.picker.isActive = false
-                        await self.presentNativeFallback(mode: mode)
-                    }
+                    // A slow picker is not a failure: no timed fallback.
+                    self.presentSystemPicker()
                 }
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.cancel() }
+        }
+    }
+
+    func requestNativeFallback() {
+        guard continuation != nil, !isNativeFallbackPresented, let activeMode else { return }
+        fallbackTask?.cancel()
+        isNativeFallbackPresented = true
+        picker.isActive = false
+        if let nativeFallbackRequested {
+            nativeFallbackRequested(activeMode)
+            return
+        }
+        fallbackTask = Task { @MainActor [weak self] in
+            await self?.presentNativeFallback(mode: activeMode)
         }
     }
 
@@ -163,16 +168,11 @@ final class RecorderContentPicker: NSObject, @preconcurrency SCContentSharingPic
 
     func contentSharingPickerStartDidFailWithError(_ error: any Error) {
         guard !isNativeFallbackPresented else { return }
-        guard let activeMode else {
+        guard activeMode != nil else {
             finish(.failure(RecorderContentPickerError.failed(String(describing: type(of: error)))))
             return
         }
-        fallbackTask?.cancel()
-        isNativeFallbackPresented = true
-        picker.isActive = false
-        fallbackTask = Task { @MainActor [weak self] in
-            await self?.presentNativeFallback(mode: activeMode)
-        }
+        requestNativeFallback()
     }
 
     private func finish(_ result: Result<RecorderContentSelection, Error>) {

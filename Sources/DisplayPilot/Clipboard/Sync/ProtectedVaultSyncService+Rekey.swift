@@ -8,7 +8,7 @@ extension ProtectedVaultSyncService {
         guard journal.keyEpoch != keyEpoch else { return }
         for id in journal.entries.keys.sorted() {
             try validate(operation)
-            guard var entry = journal.entries[id] else { continue }
+            guard var entry = journal.entries[id], entry.isEvicted != true else { continue }
             entry.version = ClipboardSyncVersion(
                 modifiedAt: Self.transportStableNow(),
                 logicalClock: try await repository.reserveSyncLogicalClock(),

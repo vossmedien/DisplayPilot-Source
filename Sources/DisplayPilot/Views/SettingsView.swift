@@ -31,8 +31,7 @@ struct SettingsView: View {
     @ObservedObject var clipboardURLCleanCoordinator: ClipboardURLCleanCoordinator
     @ObservedObject var extensionPlatformStore: ExtensionPlatformStore
     @ObservedObject var systemHealthStore: SystemHealthStore
-    @ObservedObject var commercialStateStore: CommercialStateStore
-    let updateProvider: any UpdateProviding
+    let updateService: UpdateService
     let onOpenFeatureSetup: () -> Void
     @State var selectedSection: SettingsSection?
     @State var expandedGroups = SettingsNavigationPolicy.initiallyExpandedGroups
@@ -70,31 +69,16 @@ struct SettingsView: View {
         clipboardURLCleanCoordinator = container.clipboardURLCleanCoordinator
         extensionPlatformStore = container.extensionPlatformStore
         systemHealthStore = container.systemHealthStore
-        commercialStateStore = container.commercialStateStore
-        updateProvider = container.updateProvider
+        updateService = container.updateService
         onOpenFeatureSetup = { [weak container] in container?.featureSetupWindowController.show() }
-        let permittedInitialSection = Self.permittedInitialSection(
-            initialSection,
-            allowsApplicationRuntime: commercialStateStore.allowsApplicationRuntime
-        )
-        _selectedSection = State(initialValue: permittedInitialSection)
+        _selectedSection = State(initialValue: initialSection)
         _expandedGroups = State(initialValue: Self.initialExpandedGroups(
-            for: permittedInitialSection
+            for: initialSection
         ))
     }
 
     var activeSection: SettingsSection {
-        selectedSection ?? defaultSection
-    }
-
-    var defaultSection: SettingsSection {
-        commercialStateStore.allowsApplicationRuntime
-            ? SettingsNavigationPolicy.defaultSection
-            : .license
-    }
-
-    var activeSectionRequiresProductAccess: Bool {
-        activeSection.requiresActiveProductAccess && !commercialStateStore.allowsProductActions
+        selectedSection ?? SettingsNavigationPolicy.defaultSection
     }
 
     var body: some View {
@@ -107,7 +91,7 @@ struct SettingsView: View {
         .frame(minHeight: 600)
         .task {
             if selectedSection == nil {
-                navigate(to: defaultSection)
+                navigate(to: SettingsNavigationPolicy.defaultSection)
             }
             refreshSettingsData()
         }
@@ -118,10 +102,6 @@ struct SettingsView: View {
                 return
             }
             navigate(to: section)
-        }
-        .onChange(of: commercialStateStore.allowsApplicationRuntime) {
-            guard !commercialStateStore.allowsApplicationRuntime else { return }
-            navigate(to: .license)
         }
         .onChange(of: activeSection) {
             let interval = DisplayPilotPerformanceTracer.begin("Settings-Navigation", budgetMilliseconds: 100)

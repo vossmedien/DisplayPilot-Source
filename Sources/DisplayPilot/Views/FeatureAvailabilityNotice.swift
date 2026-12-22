@@ -6,7 +6,6 @@ struct FeatureAvailabilityNotice: View {
     let settings: DisplayPilotSettings
     let permissions: [PermissionKind: PermissionGrantState]
     var issue: String?
-    let allowsMutations: Bool
 
     var body: some View {
         if let message {
@@ -27,9 +26,6 @@ struct FeatureAvailabilityNotice: View {
                 return L10n.string("feature.configuration.required", "Wähle in den Einstellungen die gewünschte Einrichtung.")
             }
             return nil
-        }
-        if !allowsMutations {
-            return L10n.string("commercial.error.accessRequired", "Für diese Aktion ist ein aktiver Trial oder eine Lizenz erforderlich.")
         }
         let missing = DisplayPilotFeatureCatalog.unmetDependencies(for: descriptor, settings: settings)
         if !missing.isEmpty {

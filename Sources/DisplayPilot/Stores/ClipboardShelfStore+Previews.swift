@@ -57,7 +57,10 @@ extension ClipboardShelfStore {
                 "Clipboard-Visible-Thumbnail",
                 budgetMilliseconds: 50
             )
-            let image = await self.previewService.preview(for: item)
+            let image = await self.previewService.preview(
+                for: item,
+                allowsWebContent: self.settings.showsWebPreviews
+            )
             DisplayPilotPerformanceTracer.end(interval)
             guard !Task.isCancelled else { return }
             self.cells.first(where: { $0.id == itemID })?.setPreviewImage(image)

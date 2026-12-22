@@ -86,7 +86,6 @@ extension AppDelegate {
         receipt.topologyBound = windowLayoutStore.boundSnapshotID(for: currentDisplaySnapshot())
             == snapshot.id
         // The binding must survive a relaunch; flush it before the journey ends.
-        container.settingsStore.setPersistentChangesAllowed(true)
         container.settingsStore.flushPendingPersistence()
 
         // Move the test windows away so the restore has a visible effect.

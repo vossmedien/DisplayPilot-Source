@@ -26,6 +26,7 @@ extension ClipboardSettings {
         maximumShelfItems = try container.decodeIfPresent(Int.self, forKey: .maximumShelfItems) ?? 30
         pastesOnSelection = try container.decodeIfPresent(Bool.self, forKey: .pastesOnSelection) ?? true
         showsSourceApplication = try container.decodeIfPresent(Bool.self, forKey: .showsSourceApplication) ?? true
+        showsWebPreviews = try container.decodeIfPresent(Bool.self, forKey: .showsWebPreviews) ?? false
         overlayStyle = try container.decodeIfPresent(ClipboardOverlayStyle.self, forKey: .overlayStyle) ?? defaults.overlayStyle
         cutConfirmationMode = try container.decodeIfPresent(
             ClipboardCutConfirmationMode.self,

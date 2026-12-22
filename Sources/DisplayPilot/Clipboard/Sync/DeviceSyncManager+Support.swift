@@ -74,13 +74,8 @@ extension DeviceSyncManager {
         return api
     }
 
-    func bootstrapAuthorization() async throws -> DeviceSyncRelayAPIClient.Authorization {
-        if let entitlement = await entitlementProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !entitlement.isEmpty {
-            return .bootstrap(entitlement: entitlement)
-        }
-        if allowsDevelopmentBootstrap { return .localDevelopment }
-        throw DeviceSyncError.trialOrLicenseRequired
+    func bootstrapAuthorization() -> DeviceSyncRelayAPIClient.Authorization {
+        .bootstrap(relayToken: relayToken)
     }
 
     func normalizedAlias(_ value: String) -> String {
@@ -97,18 +92,12 @@ extension DeviceSyncManager {
         return value
     }
 
-    static func isLoopbackHTTP(_ url: URL?) -> Bool {
-        guard let url, url.scheme?.lowercased() == "http" else { return false }
-        return ["localhost", "127.0.0.1"].contains(url.host?.lowercased() ?? "")
-    }
-
     static func availability(for error: DeviceSyncError) -> DeviceSyncAvailability {
         switch error {
         case .relayNotConfigured: .relayNotConfigured
         case .invalidEndpoint: .invalidEndpoint
-        case .trialOrLicenseRequired: .trialOrLicenseRequired
-        case .licenseExpiredOrRevoked: .licenseExpiredOrRevoked
         case .serverMaintenance: .serverMaintenance
+        case .relayTokenRejected: .relayTokenRejected
         case .incompatibleResponse, .invalidServerResponse: .incompatibleResponse
         default: .relayUnavailable
         }

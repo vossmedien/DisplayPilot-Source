@@ -14,7 +14,7 @@ extension MultiOutputAudioStore {
     /// boost limit, so a muted or nearly silent level cannot hide the tone.
     func applyMasterGain() {
         let gain = state.isMasterMuted ? 0 : Self.perceptualGain(forLevel: state.masterGain)
-        router.setMultiOutputMasterGain(isCalibrating ? max(gain, TestToneInjection.minimumMasterGain) : gain)
+        routing.setMultiOutputMasterGain(isCalibrating ? max(gain, TestToneInjection.minimumMasterGain) : gain)
     }
 
     /// The volume keys move a perceptual level; the engine applies its square,
@@ -27,22 +27,14 @@ extension MultiOutputAudioStore {
 
     /// Raises every playing device to full hardware volume so the shared level
     /// alone decides loudness, and returns the previous volumes to restore.
-    nonisolated static func equalizeHardwareVolumes(uids: [String]) -> [String: Double] {
+    nonisolated static func equalizeHardwareVolumes(
+        uids: [String], hardware: any AudioOutputLevelControlling
+    ) -> [String: Double] {
         var previous: [String: Double] = [:]
         for uid in uids {
-            guard let deviceID = MultiOutputAudioService.deviceID(forUID: uid),
-                  let volume = MultiOutputAudioService.outputVolume(deviceID),
-                  MultiOutputAudioService.setOutputVolume(deviceID, 1)
-            else { continue }
+            guard let volume = hardware.volume(uid: uid), hardware.setVolume(1, uid: uid) else { continue }
             previous[uid] = volume
         }
         return previous
-    }
-
-    nonisolated static func restoreHardwareVolumes(_ volumes: [String: Double]) {
-        for (uid, volume) in volumes {
-            guard let deviceID = MultiOutputAudioService.deviceID(forUID: uid) else { continue }
-            _ = MultiOutputAudioService.setOutputVolume(deviceID, Float32(volume))
-        }
     }
 }

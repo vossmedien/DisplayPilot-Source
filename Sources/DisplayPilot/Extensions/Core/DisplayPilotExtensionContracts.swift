@@ -185,7 +185,6 @@ enum DisplayPilotExtensionError: LocalizedError, Equatable {
     case unsupportedCommand(ExtensionCommandID)
     case invalidPayload
     case capabilityDenied(DisplayPilotExtensionCapability)
-    case productAccessRequired
     case permissionMissing(Set<PermissionKind>)
     case storageLimitExceeded
     case invalidStorageKey
@@ -208,11 +207,6 @@ enum DisplayPilotExtensionError: LocalizedError, Equatable {
             L10n.string("extension.error.invalidPayload", "Die Erweiterungsdaten sind ungültig oder zu groß.")
         case .capabilityDenied:
             L10n.string("extension.error.capabilityDenied", "Die Erweiterung darf diese Funktion nicht verwenden.")
-        case .productAccessRequired:
-            L10n.string(
-                "extension.error.productAccessRequired",
-                "Für diese Erweiterungsaktion ist ein aktiver Trial oder eine Lizenz erforderlich."
-            )
         case .permissionMissing:
             L10n.string("extension.error.permissionMissing", "Eine erforderliche macOS-Berechtigung fehlt.")
         case .storageLimitExceeded:

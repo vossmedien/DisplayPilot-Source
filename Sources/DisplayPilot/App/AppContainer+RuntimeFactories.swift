@@ -2,27 +2,6 @@ import Foundation
 
 @MainActor
 extension AppContainer {
-    static func makeCommercialRuntime(
-        settingsStore: DisplayPilotSettingsStore,
-        distributionProfile: DistributionProfile
-    ) -> (
-        configuration: CommercialConfiguration,
-        stateStore: CommercialStateStore,
-        updateProvider: any UpdateProviding
-    ) {
-        let configuration = CommercialConfiguration.current(profile: distributionProfile)
-        let stateStore = CommercialStateStore(configuration: configuration)
-        settingsStore.setPersistentChangesAllowed(stateStore.allowsApplicationRuntime)
-        stateStore.runtimeAuthorizationDidChange = { [weak settingsStore] isAllowed in
-            settingsStore?.setPersistentChangesAllowed(isAllowed)
-        }
-        let updateProvider = UpdateProviderFactory.make(
-            configuration: configuration,
-            commercialStateStore: stateStore
-        )
-        return (configuration, stateStore, updateProvider)
-    }
-
     func makeWorkspaceAutopilotStore() -> WorkspaceAutopilotStore {
         WorkspaceAutopilotStore(
             workspaceProfileStore: workspaceProfileStore,
@@ -42,61 +21,26 @@ extension AppContainer {
     }
 
     static func makeFeatureAccessProviders(
-        settingsStore: DisplayPilotSettingsStore,
-        commercialStateStore: CommercialStateStore
+        settingsStore: DisplayPilotSettingsStore
     ) -> (
         runtime: DisplayPilotFeatureRuntimeAccessProvider,
-        recovery: DisplayPilotFeatureRuntimeAccessProvider,
         mutation: DisplayPilotFeatureRuntimeAccessProvider
     ) {
         let runtime: DisplayPilotFeatureRuntimeAccessProvider = { id in
-            guard commercialStateStore.allowsApplicationRuntime,
-                  commercialStateStore.allowsProductActions
-            else { return false }
-            return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-                id,
-                settings: settingsStore.settings
-            ) { descriptor in
-                commercialStateStore.featureAccessState(for: descriptor).isAllowed
-            }
-        }
-        let recovery: DisplayPilotFeatureRuntimeAccessProvider = { id in
-            guard commercialStateStore.allowsApplicationRuntime,
-                  commercialStateStore.allowsProductActions
-            else { return false }
-            return DisplayPilotFeatureCatalog.hasProductAccess(id) { descriptor in
-                commercialStateStore.featureAccessState(for: descriptor).isAllowed
-            }
+            DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: settingsStore.settings)
         }
         let mutation: DisplayPilotFeatureRuntimeAccessProvider = { id in
-            guard commercialStateStore.allowsApplicationRuntime,
-                  commercialStateStore.allowsProductActions
-            else { return false }
-            return DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(
-                id,
-                settings: settingsStore.settings
-            ) { descriptor in
-                commercialStateStore.featureAccessState(for: descriptor).isAllowed
-            }
+            DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(id, settings: settingsStore.settings)
         }
-        return (runtime, recovery, mutation)
+        return (runtime, mutation)
     }
 
     static func makeClipboardFeatureRuntimeAccessProvider(
-        settingsStore: DisplayPilotSettingsStore,
-        commercialStateStore: CommercialStateStore
+        settingsStore: DisplayPilotSettingsStore
     ) -> ClipboardFeatureRuntimeAccessProvider {
-        { [weak settingsStore, weak commercialStateStore] id in
-            guard let settingsStore, let commercialStateStore,
-                  commercialStateStore.allowsApplicationRuntime,
-                  commercialStateStore.allowsProductActions
-            else { return false }
-            return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-                id,
-                settings: settingsStore.settings
-            ) { descriptor in
-                commercialStateStore.featureAccessState(for: descriptor).isAllowed
-            }
+        { [weak settingsStore] id in
+            guard let settingsStore else { return false }
+            return DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: settingsStore.settings)
         }
     }
 
@@ -111,25 +55,16 @@ extension AppContainer {
 
     static func makeDeviceSyncManager(
         uiQAMode: DisplayPilotUIQAMode?,
-        distributionProfile: DistributionProfile,
-        commercialConfiguration: CommercialConfiguration,
-        commercialStateStore: CommercialStateStore
+        distributionProfile: DistributionProfile
     ) -> DeviceSyncManager {
+        let configuration = DeviceSyncConfiguration.current(profile: distributionProfile)
         let keyStore: any ClipboardKeyStoring = uiQAMode?.makeDeviceSyncKeyStore()
             ?? KeychainClipboardKeyStore()
         return DeviceSyncManager(
-            baseURL: commercialConfiguration.deviceSyncRelayBaseURL,
-            allowsLocalHTTP: distributionProfile.allowsRuntimeOverrides
-                || commercialConfiguration.deviceSyncAllowsDevelopmentAccess,
-            allowsDevelopmentAccess: commercialConfiguration.deviceSyncAllowsDevelopmentAccess,
-            keyStore: keyStore,
-            entitlementProvider: { [secureStore = commercialStateStore.secureStore] in
-                (try? secureStore.string(for: .commercialProductReceiptV2))
-                    ?? (try? secureStore.string(for: .commercialEntitlementToken))
-            },
-            commercialAccessRevocationHandler: { [weak commercialStateStore] in
-                await commercialStateStore?.revalidateCommercialAccessAfterDeviceSyncRevocation()
-            }
+            baseURL: configuration.relayBaseURL,
+            allowsLocalHTTP: distributionProfile.allowsRuntimeOverrides,
+            relayToken: configuration.relayToken,
+            keyStore: keyStore
         )
     }
 }

@@ -121,13 +121,23 @@ final class SmartPastePasteboardTransaction {
     /// pasteboard generation it inspected. The check and publication run on
     /// the main actor without an asynchronous persistence gap, so a newer user
     /// copy cannot be overwritten by a delayed Clean URL action.
-    func replaceText(_ text: String, ifCurrentChangeCount expected: Int) -> Int? {
+    /// `original` names the value being replaced. When the pasteboard holds it,
+    /// its other representations and markers are kept.
+    func replaceText(
+        _ text: String,
+        replacing original: String? = nil,
+        ifCurrentChangeCount expected: Int
+    ) -> Int? {
         guard pasteboard.changeCount == expected else { return nil }
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
-        item.setString(UUID().uuidString, forType: ClipboardPasteboardTypes.selfWrite)
+        let preserved = original.flatMap {
+            ClipboardURLPasteboardRewrite.items(on: pasteboard, replacing: $0, with: text)
+        }
+        let plain = NSPasteboardItem()
+        plain.setString(text, forType: .string)
+        let items = preserved ?? [plain]
+        items.first?.setString(UUID().uuidString, forType: ClipboardPasteboardTypes.selfWrite)
         pasteboard.clearContents()
-        guard pasteboard.writeObjects([item]) else { return nil }
+        guard pasteboard.writeObjects(items) else { return nil }
         return pasteboard.changeCount
     }
 

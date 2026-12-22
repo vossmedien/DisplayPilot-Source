@@ -33,7 +33,7 @@ extension AdaptiveDisplayStore {
                 )
             }
         }
-        guard settings.syncsExternalDisplays else { return nil }
+        guard allowsBuiltInBrightnessSync else { return nil }
         let sourceValue = dimmingStore.brightness(for: builtIn.id)
         return (sourceValue, requestedReason, builtIn.name)
     }
@@ -97,8 +97,14 @@ extension AdaptiveDisplayStore {
         )
     }
 
+    /// Cursor-focused brightness keys mean each display is adjusted on its own;
+    /// mirroring built-in Mac brightness onto external monitors would undo that.
+    var allowsBuiltInBrightnessSync: Bool {
+        settings.syncsExternalDisplays && !dimmingStore.followsFocusedDisplayForBrightnessKeys
+    }
+
     func handleSystemBrightnessChanged() {
-        guard settings.isEnabled, !settings.isPaused, settings.syncsExternalDisplays else { return }
+        guard settings.isEnabled, !settings.isPaused, allowsBuiltInBrightnessSync else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             self?.applyNow(reason: .synchronizedBrightness)
@@ -108,7 +114,7 @@ extension AdaptiveDisplayStore {
     /// Screen-parameter signals also fire for external brightness changes, so they
     /// may only follow a changed source and never undo a manual monitor value.
     func followSourceIfChanged() {
-        guard settings.isEnabled, !settings.isPaused else { return }
+        guard settings.isEnabled, !settings.isPaused, allowsBuiltInBrightnessSync else { return }
         applyNow(reason: .schedule)
     }
 }

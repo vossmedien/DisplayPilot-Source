@@ -30,7 +30,7 @@ enum SettingsSectionGroup: String, CaseIterable, Identifiable {
         case .modules:
             [.extensions, .windowSwitcher, .clipboard, .menuBar]
         case .diagnosticsAndExpert:
-            [.general, .license, .migration, .diagnostics]
+            [.general, .migration, .diagnostics]
         }
     }
 
@@ -73,6 +73,7 @@ enum SettingsNavigationPolicy {
         "hardware": .displays,
         "privacy": .permissions,
         "windowManagement": .windows,
-        "support": .diagnostics
+        "support": .diagnostics,
+        "license": .general
     ]
 }

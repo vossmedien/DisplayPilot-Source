@@ -20,13 +20,11 @@ extension DisplayPilotSettingsStore {
     }
 
     func saveFeatureSetupDraft(_ draft: FeatureSetupDraft) {
-        guard persistentChangesAllowed else { return }
         mutateSettings { $0.featureSetup = draft.progress }
         persist()
     }
 
     func skipFeatureSetup() {
-        guard persistentChangesAllowed else { return }
         mutateSettings { $0.featureSetup = FeatureSetupProgress(
             automaticallyPresents: false, isCompleted: true, completedAt: Date()
         ) }
@@ -34,11 +32,8 @@ extension DisplayPilotSettingsStore {
     }
 
     /// Validate the entire plan before publishing one settings snapshot.
-    func completeFeatureSetup(
-        _ draft: FeatureSetupDraft,
-        permitsFeature: (DisplayPilotFeatureDescriptor) -> Bool
-    ) -> Bool {
-        guard persistentChangesAllowed, draft.consentIsComplete else { return false }
+    func completeFeatureSetup(_ draft: FeatureSetupDraft) -> Bool {
+        guard draft.consentIsComplete else { return false }
         var updated = settings
         if draft.selectedIDs.contains(.clipboardHistory) {
             updated.clipboard.hasAcceptedPrivacyDisclosure = draft.clipboardConsent
@@ -46,7 +41,7 @@ extension DisplayPilotSettingsStore {
         for descriptor in FeatureSetupDraft.descriptors where
             !FeatureSetupDraft.separateSetupIDs.contains(descriptor.id) && descriptor.id != .privacyGuard {
             let enabled = draft.selectedIDs.contains(descriptor.id)
-            guard !enabled || (permitsFeature(descriptor) && descriptor.dependencies.isSubset(of: draft.selectedIDs))
+            guard !enabled || descriptor.dependencies.isSubset(of: draft.selectedIDs)
             else { return false }
             if case .builtInExtension(let id) = descriptor.activationTarget, enabled {
                 var state = updated.extensions.state(for: id)

@@ -13,9 +13,7 @@ extension AppDelegate {
                 vault: container.clipboardShelfStore.sensitiveVault
             )
             container.clipboardShelfStore.protectedVaultDidChange()
-            if requireCommercialProductAccess() {
-                container.clipboardShelfStore.present()
-            }
+            container.clipboardShelfStore.present()
         } catch {
             logger.error("Internal clipboard hygiene assessment failed without content details")
         }

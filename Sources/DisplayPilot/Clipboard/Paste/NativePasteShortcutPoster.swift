@@ -4,25 +4,31 @@ import Foundation
 
 @MainActor
 final class NativePasteShortcutPoster: ClipboardPasteShortcutPosting {
-    static let eventPlan: [PasteShortcutEventSpecification] = [
-        PasteShortcutEventSpecification(keyCode: 9, isDown: true, flags: .maskCommand),
-        PasteShortcutEventSpecification(keyCode: 9, isDown: false, flags: .maskCommand)
-    ]
+    static var eventPlan: [PasteShortcutEventSpecification] {
+        let keyV = KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "v", ansi: 9)
+        return [
+            PasteShortcutEventSpecification(keyCode: keyV, isDown: true, flags: .maskCommand),
+            PasteShortcutEventSpecification(keyCode: keyV, isDown: false, flags: .maskCommand)
+        ]
+    }
 
     private let menuCommandInvoker: any ClipboardPasteMenuCommandInvoking
     private let eventPoster: any PasteShortcutEventPosting
     private let frontmostProcessIdentifier: @MainActor () -> Int32?
+    private let pasteboardChangeCount: @MainActor () -> Int
 
     init(
         menuCommandInvoker: any ClipboardPasteMenuCommandInvoking = NativePasteMenuCommandInvoker(),
         eventPoster: any PasteShortcutEventPosting = CGPasteShortcutEventPoster(),
         frontmostProcessIdentifier: @escaping @MainActor () -> Int32? = {
             NSWorkspace.shared.frontmostApplication?.processIdentifier
-        }
+        },
+        pasteboardChangeCount: @escaping @MainActor () -> Int = { NSPasteboard.general.changeCount }
     ) {
         self.menuCommandInvoker = menuCommandInvoker
         self.eventPoster = eventPoster
         self.frontmostProcessIdentifier = frontmostProcessIdentifier
+        self.pasteboardChangeCount = pasteboardChangeCount
     }
 
     func postPasteShortcut(to processIdentifier: Int32, preferKeyboardShortcut: Bool) async throws {
@@ -32,6 +38,7 @@ final class NativePasteShortcutPoster: ClipboardPasteShortcutPosting {
         ) else {
             throw ClipboardPasteError.destinationFocusFailed
         }
+        let changeCount = pasteboardChangeCount()
         if !preferKeyboardShortcut,
            await menuCommandInvoker.invokePaste(in: processIdentifier) {
             return
@@ -42,6 +49,9 @@ final class NativePasteShortcutPoster: ClipboardPasteShortcutPosting {
             frontmostProcessIdentifier: frontmostProcessIdentifier()
         ) else {
             throw ClipboardPasteError.destinationFocusFailed
+        }
+        guard pasteboardChangeCount() == changeCount else {
+            throw ClipboardPasteError.pasteboardChangedBeforePaste
         }
         try eventPoster.post(Self.eventPlan, to: processIdentifier)
     }

@@ -49,11 +49,11 @@ struct RecorderSetupView: View {
                             } label: {
                                 Label(L10n.string("recorder.source.choose", "Quelle wählen"), systemImage: "viewfinder")
                             }
-                            .disabled(store.sessionState.isCapturing || store.sessionState == .selectingSource)
+                            .disabled(store.sessionState.isCapturing)
                         }
                     }
                 }
-                .disabled(store.sessionState.isCapturing || !store.allows(.createRecording))
+                .disabled(store.sessionState.isCapturing)
 
                 RecorderCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -103,7 +103,7 @@ struct RecorderSetupView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                .disabled(store.sessionState.isCapturing || !store.allows(.createRecording))
+                .disabled(store.sessionState.isCapturing)
 
                 RecorderCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -181,7 +181,7 @@ struct RecorderSetupView: View {
                         }
                     }
                 }
-                .disabled(store.sessionState.isCapturing || !store.allows(.createRecording))
+                .disabled(store.sessionState.isCapturing)
 
                 RecorderCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -296,24 +296,13 @@ struct RecorderSetupView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                .disabled(store.sessionState.isCapturing || !store.allows(.createRecording))
+                .disabled(store.sessionState.isCapturing)
 
                 if let error = store.errorMessage {
                     StatusMessageView(message: error, style: .error)
                 } else if let status = store.statusMessage {
                     StatusMessageView(message: status, style: .info)
                 }
-                if !store.allows(.createRecording) {
-                    StatusMessageView(
-                        message: L10n.string(
-                            "recorder.license.recordingBlocked",
-                            "Nach Trial-Ablauf bleiben vorhandene Projekte les- und exportierbar. Für eine neue Aufnahme ist eine aktive Lizenz erforderlich."
-                        ),
-                        style: .warning,
-                        showsCopyButton: false
-                    )
-                }
-
                 HStack {
                     Spacer()
                     if store.canCancelRecording {

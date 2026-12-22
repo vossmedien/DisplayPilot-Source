@@ -62,6 +62,31 @@ final class SessionSecurityCoordinatorTests: XCTestCase {
         XCTAssertEqual(spy.resumeCount, 0)
     }
 
+    func testBlockedParticipantComesBackOnceItsPermissionIsReportedAgain() async {
+        let running = ParticipantSpy(identifier: "running")
+        let blocked = ParticipantSpy(identifier: "blocked")
+        let permission = MutableResumePermission(false)
+        let coordinator = SessionSecurityCoordinator()
+        coordinator.register(running.participant())
+        coordinator.register(blocked.participant(canResume: { permission.isAllowed }))
+        coordinator.handle(.sessionDidLock)
+        coordinator.handle(.sessionDidUnlock)
+        await settle()
+        XCTAssertEqual(coordinator.blockedParticipantIdentifiers, ["blocked"])
+
+        await coordinator.resumeUnblockedParticipants()
+        await settle()
+        XCTAssertEqual(running.resumeCount, 1, "A still missing permission must not disturb running features")
+        XCTAssertEqual(blocked.resumeCount, 0)
+
+        permission.isAllowed = true
+        await coordinator.resumeUnblockedParticipants()
+        await settle()
+        XCTAssertEqual(blocked.resumeCount, 1)
+        XCTAssertTrue(coordinator.blockedParticipantIdentifiers.isEmpty)
+        XCTAssertTrue(coordinator.allowsSensitiveActions)
+    }
+
     func testSuspendDuringPermissionRecheckDiscardsLateResume() async {
         let gate = AsyncBoolGate()
         let spy = ParticipantSpy(identifier: "recheck-race")

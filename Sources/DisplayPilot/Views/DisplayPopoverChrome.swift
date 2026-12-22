@@ -2,25 +2,6 @@ import Foundation
 import SwiftUI
 
 extension DisplayPopoverView {
-    var productAccessNotice: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "lock.trianglebadge.exclamationmark")
-                .foregroundStyle(.orange)
-            Text(L10n.string(
-                "commercial.productActions.popoverDisabled",
-                "Steuerungen benötigen einen aktiven Trial oder eine Lizenz. Bestehende Recorder-Projekte bleiben erreichbar."
-            ))
-            .font(.caption)
-            Spacer(minLength: 8)
-            Button(L10n.string("commercial.productActions.openLicense", "Lizenz öffnen")) {
-                onOpenLicenseSettings()
-            }
-            .buttonStyle(.glassProminent)
-        }
-        .padding(10)
-        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-    }
-
     var header: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "display.2")

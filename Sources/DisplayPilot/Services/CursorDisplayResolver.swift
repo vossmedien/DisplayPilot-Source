@@ -9,10 +9,22 @@ protocol CursorDisplayResolving {
 @MainActor
 struct CursorDisplayResolver: CursorDisplayResolving {
     func displayIDUnderCursor() -> UInt32? {
-        guard let cursorLocation = CGEvent(source: nil)?.location else {
+        guard let cursorLocation = CGEvent(source: nil)?.location,
+              let liveDisplays = Self.liveDisplays(at: cursorLocation)
+        else {
             return nil
         }
 
+        return Self.preferredDisplayID(
+            from: liveDisplays.map(\.id),
+            builtInDisplayIDs: Set(liveDisplays.filter(\.isBuiltIn).map(\.id)),
+            activeDisplayIDs: Set(liveDisplays.filter(\.isActive).map(\.id))
+        )
+    }
+
+    nonisolated static func liveDisplays(
+        at cursorLocation: CGPoint
+    ) -> [MediaKeyRoutingSnapshot.LiveDisplayMatch]? {
         var displayIDs = Array(repeating: CGDirectDisplayID(), count: 8)
         var displayCount: UInt32 = 0
         guard CGGetDisplaysWithPoint(
@@ -24,14 +36,13 @@ struct CursorDisplayResolver: CursorDisplayResolving {
             return nil
         }
 
-        let matchingDisplayIDs = Array(displayIDs.prefix(Int(displayCount)))
-        let builtInDisplayIDs = Set(matchingDisplayIDs.filter { CGDisplayIsBuiltin($0) != 0 })
-        let activeDisplayIDs = Set(matchingDisplayIDs.filter { CGDisplayIsActive($0) != 0 })
-        return Self.preferredDisplayID(
-            from: matchingDisplayIDs,
-            builtInDisplayIDs: builtInDisplayIDs,
-            activeDisplayIDs: activeDisplayIDs
-        )
+        return displayIDs.prefix(Int(displayCount)).map { displayID in
+            MediaKeyRoutingSnapshot.LiveDisplayMatch(
+                id: displayID,
+                isBuiltIn: CGDisplayIsBuiltin(displayID) != 0,
+                isActive: CGDisplayIsActive(displayID) != 0
+            )
+        }
     }
 
     nonisolated static func preferredDisplayID(
@@ -39,11 +50,17 @@ struct CursorDisplayResolver: CursorDisplayResolving {
         builtInDisplayIDs: Set<UInt32>,
         activeDisplayIDs: Set<UInt32>
     ) -> UInt32? {
-        if let builtInDisplayID = matchingDisplayIDs.first(where: builtInDisplayIDs.contains) {
-            return builtInDisplayID
+        if let activeBuiltInID = matchingDisplayIDs.first(where: {
+            activeDisplayIDs.contains($0) && builtInDisplayIDs.contains($0)
+        }) {
+            return activeBuiltInID
         }
 
-        return matchingDisplayIDs.first(where: activeDisplayIDs.contains)
+        if let activeDisplayID = matchingDisplayIDs.first(where: activeDisplayIDs.contains) {
+            return activeDisplayID
+        }
+
+        return matchingDisplayIDs.first(where: builtInDisplayIDs.contains)
             ?? matchingDisplayIDs.first
     }
 }

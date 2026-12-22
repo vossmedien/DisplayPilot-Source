@@ -1,7 +1,6 @@
 import AppKit
 import CryptoKit
 import Foundation
-import LicenseCore
 import RecorderCore
 import RecorderHub
 import Security

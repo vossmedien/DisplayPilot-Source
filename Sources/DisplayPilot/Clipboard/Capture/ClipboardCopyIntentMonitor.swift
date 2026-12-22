@@ -121,9 +121,10 @@ final class ClipboardCopyIntentMonitor {
     }
 
     nonisolated static func operation(for keyCode: UInt16) -> ClipboardCopyIntent.Operation? {
-        switch keyCode {
-        case 8: .copy
-        case 7: .cut
+        let layout = KeyboardLayoutCharacterTranslator.shared
+        return switch keyCode {
+        case layout.commandKeyCode(for: "c", ansi: 8): .copy
+        case layout.commandKeyCode(for: "x", ansi: 7): .cut
         default: nil
         }
     }

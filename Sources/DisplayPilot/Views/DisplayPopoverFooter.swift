@@ -51,7 +51,6 @@ extension DisplayPopoverView {
                         )
                     }
                     .buttonStyle(.glassProminent)
-                    .disabled(!commercialStateStore.allowsProductActions)
                     .help(L10n.string("privacyGuard.presentation.title", "Präsentationsmodus"))
                     .accessibilityIdentifier("privacy-guard-popover-toggle")
                 }

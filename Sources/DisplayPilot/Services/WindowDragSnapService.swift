@@ -11,11 +11,12 @@ final class WindowDragSnapService {
     static let windowTabGroupMergeHoverDuration: TimeInterval = 0.3
     static let windowTabGroupMergeEvaluationInterval: TimeInterval = 1.0 / 60.0
     static let nativeDragSettlementDelayNanoseconds: UInt64 = 80_000_000
-    static let continuousNow = ContinuousSecondsClock.makeNow()
+    nonisolated static let continuousNow = ContinuousSecondsClock.makeNow()
 
     nonisolated let eventTapState = WindowDragSnapEventTapState()
     nonisolated let eventDeliveryQueue = WindowDragSnapEventDeliveryQueue()
     nonisolated let dragEscapeState = WindowDragSnapEscapeState()
+    nonisolated let pointerRelay = WindowDragSnapPointerRelay()
     nonisolated let inputDiagnostics: InputEventDiagnostics
     let windowLayoutStore: WindowLayoutStore
     let windowTabGroupStore: WindowTabGroupStore?
@@ -24,8 +25,7 @@ final class WindowDragSnapService {
     let mergeHoverDuration: TimeInterval
     let overlayController = WindowDragSnapOverlayController()
     var settings = WindowManagementSettings()
-    var eventTap: CFMachPort?
-    var runLoopSource: CFRunLoopSource?
+    var pointerEventWorker: InputEventTapWorker?
     var escapeEventWorker: InputEventTapWorker?
     var dragStartLocation: CGPoint? {
         didSet {
@@ -120,7 +120,7 @@ final class WindowDragSnapService {
     }
 
     func start() {
-        guard eventTap == nil else {
+        guard pointerEventWorker == nil else {
             return
         }
 
@@ -137,35 +137,24 @@ final class WindowDragSnapService {
             CGEventMask(1 << CGEventType.leftMouseUp.rawValue) |
             CGEventMask(1 << CGEventType.flagsChanged.rawValue)
 
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .tailAppendEventTap,
-            options: .defaultTap,
+        let worker = InputEventTapWorker(
             eventsOfInterest: mask,
-            callback: Self.eventCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+            diagnostics: inputDiagnostics,
+            kind: .dragSnap,
+            placement: .tailAppendEventTap
+        ) { [weak self] type, event in
+            self?.filterPointerEvent(type: type, event: event)
+            return Unmanaged.passUnretained(event)
+        }
+        guard startDragEscapeMonitoring(), worker.start() else {
+            stopDragEscapeMonitoring()
             windowLayoutStore.lastError = L10n.string(
                 "windows.dragSnap.permission.tap",
                 "Drag-to-Edge konnte die Mausüberwachung nicht starten. Prüfe die Eingabeüberwachung."
             )
             return
         }
-
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
-            CFMachPortInvalidate(tap)
-            return
-        }
-        guard startDragEscapeMonitoring() else {
-            CFMachPortInvalidate(tap)
-            return
-        }
-
-        eventTap = tap
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        inputDiagnostics.recordRegistration(.dragSnap)
+        pointerEventWorker = worker
         Self.logger.info("Drag-to-edge snap event tap started")
     }
 
@@ -179,16 +168,9 @@ final class WindowDragSnapService {
             WindowActionTargetPresentationRouter.shared.cancelInteractive()
         }
         overlayController.hide()
-        if let tap = eventTap {
-            inputDiagnostics.recordStop(.dragSnap)
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        eventTap = nil
-        runLoopSource = nil
+        pointerEventWorker?.stop()
+        pointerEventWorker = nil
+        pointerRelay.invalidate()
         dragStartLocation = nil
         dragDirectionTracker.reset()
         resetDragSnapActivation()

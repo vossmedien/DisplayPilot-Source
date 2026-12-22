@@ -73,15 +73,43 @@ actor ScreenshotClipperExtension: DisplayPilotExtension {
                 extensionID: .screenshotClipper, commandID: .captureScreenshot
             )).isExecutable
         }
-        if case .copyText(let text) = session.outcome {
+        var outcome = session.outcome
+        while true {
+            do {
+                let result = try await deliver(
+                    outcome, capture: session.capture, context: context,
+                    generation: executionGeneration, isSourceAvailable: isImageSourceAvailable
+                )
+                await sessionController.finishDelivery()
+                return result
+            } catch {
+                // The editor was closed for delivery, so it comes back with the
+                // annotations until one destination has the image.
+                try requireCurrentExecution(executionGeneration)
+                let message = PrivacyRedactor.redactSensitiveText(error.localizedDescription)
+                guard let next = try await sessionController.reopenEditor(errorMessage: message) else { throw error }
+                try requireCurrentExecution(executionGeneration)
+                outcome = next
+            }
+        }
+    }
+
+    private func deliver(
+        _ outcome: ScreenshotEditorOutcome,
+        capture: ScreenshotClipperCapture,
+        context: DisplayPilotExtensionContext,
+        generation executionGeneration: UInt64,
+        isSourceAvailable isImageSourceAvailable: @escaping @MainActor () -> Bool
+    ) async throws -> DisplayPilotExtensionCommandResult {
+        if case .copyText(let text) = outcome {
             let result = try await context.clipboard.ingest(.text(.init(
                 text: text, title: L10n.string("image.text.title", "Text im Bild"),
-                classifications: [.text], sourceDisplayID: session.capture.sourceDisplayID
+                classifications: [.text], sourceDisplayID: capture.sourceDisplayID
             )), policy: .copyAndStore(collectionIDs: [], isPinned: false))
             guard result.didCopy else { throw DisplayPilotExtensionError.unavailable(descriptor.id) }
             return .init(didComplete: true, output: ["copiedText": .bool(true)])
         }
-        if case .pinned(let image) = session.outcome {
+        if case .pinned(let image) = outcome {
             try await ImageReferenceCoordinator.shared.present(
                 image: image,
                 title: L10n.string("extension.screenshotClipper.item.title", "Screenshot"),
@@ -93,14 +121,14 @@ actor ScreenshotClipperExtension: DisplayPilotExtension {
             )
             return DisplayPilotExtensionCommandResult(didComplete: true, output: ["pinned": .bool(true)])
         }
-        if case .export(let image) = session.outcome {
+        if case .export(let image) = outcome {
             try await ProjectAssetPanelCoordinator.shared.presentImage(image, isSourceAvailable: isImageSourceAvailable)
             return .init(didComplete: true, output: ["exportOptionsOpened": .bool(true)])
         }
-        guard case .copy(let finalImage) = session.outcome else {
+        guard case .copy(let finalImage) = outcome else {
             let saved: Bool
             let deleted: Bool
-            switch session.outcome {
+            switch outcome {
             case .saved: saved = true; deleted = false
             case .deleted: saved = false; deleted = true
             case .copy, .copyText, .pinned, .export: saved = false; deleted = false
@@ -117,15 +145,16 @@ actor ScreenshotClipperExtension: DisplayPilotExtension {
                 pngData: pngData,
                 pixelWidth: finalImage.width,
                 pixelHeight: finalImage.height,
-                sourceDisplayID: session.capture.sourceDisplayID,
+                sourceDisplayID: capture.sourceDisplayID,
                 title: L10n.string("extension.screenshotClipper.item.title", "Screenshot")
             )),
             policy: .copyAndStore(collectionIDs: [], isPinned: false)
         )
+        guard result.didCopy else { throw DisplayPilotExtensionError.unavailable(descriptor.id) }
         return DisplayPilotExtensionCommandResult(didComplete: true, output: [
             "pixelWidth": .integer(Int64(finalImage.width)),
             "pixelHeight": .integer(Int64(finalImage.height)),
-            "captureMode": .string(session.capture.mode.rawValue),
+            "captureMode": .string(capture.mode.rawValue),
             "storedInHistory": .bool(result.storedItemID != nil)
         ])
     }

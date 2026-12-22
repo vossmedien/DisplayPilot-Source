@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import LicenseCore
 import RecorderCore
 
 @MainActor
@@ -29,7 +28,6 @@ final class RecorderProjectEditorStore: ObservableObject {
     let sleep: Sleep
     let autosaveDelay: Duration
     let historyCapacity: Int
-    let productAccessProvider: @MainActor (ProductCapability) -> Bool
     var history: TimelineHistory
     var mutationGeneration: UInt64 = 0
     var loadGeneration: UInt64 = 0
@@ -42,16 +40,14 @@ final class RecorderProjectEditorStore: ObservableObject {
         historyCapacity: Int = 100,
         autosaveDelay: Duration = .milliseconds(750),
         now: @escaping Now = { Date() },
-        sleep: @escaping Sleep = { delay in try await Task.sleep(for: delay) },
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        sleep: @escaping Sleep = { delay in try await Task.sleep(for: delay) }
     ) {
         self.init(
             persistence: projectStore,
             historyCapacity: historyCapacity,
             autosaveDelay: autosaveDelay,
             now: now,
-            sleep: sleep,
-            productAccessProvider: productAccessProvider
+            sleep: sleep
         )
     }
 
@@ -60,8 +56,7 @@ final class RecorderProjectEditorStore: ObservableObject {
         historyCapacity: Int = 100,
         autosaveDelay: Duration = .milliseconds(750),
         now: @escaping Now = { Date() },
-        sleep: @escaping Sleep = { delay in try await Task.sleep(for: delay) },
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        sleep: @escaping Sleep = { delay in try await Task.sleep(for: delay) }
     ) {
         self.persistence = persistence
         self.historyCapacity = max(historyCapacity, 1)
@@ -69,17 +64,10 @@ final class RecorderProjectEditorStore: ObservableObject {
         self.autosaveDelay = autosaveDelay
         self.now = now
         self.sleep = sleep
-        self.productAccessProvider = productAccessProvider
     }
 
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
-
-    func requireEditingAccess() throws {
-        guard productAccessProvider(.editProject) else {
-            throw RecorderProjectEditorStoreError.productAccessRequired
-        }
-    }
 
     func load(from projectURL: URL) async throws {
         loadGeneration &+= 1

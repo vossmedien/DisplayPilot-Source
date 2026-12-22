@@ -6,6 +6,13 @@ struct ScreenTextCaptureToastContent: Equatable, Sendable {
     let preview: String
     let detail: String
     let isSensitive: Bool
+    var isFailure = false
+
+    static func failure(title: String, message: String) -> ScreenTextCaptureToastContent {
+        ScreenTextCaptureToastContent(
+            title: title, preview: message, detail: "", isSensitive: false, isFailure: true
+        )
+    }
 
     static func make(text: String, characterCount: Int, isSensitive: Bool) -> ScreenTextCaptureToastContent {
         if isSensitive {
@@ -50,6 +57,10 @@ private final class ScreenTextCaptureToastModel: ObservableObject {
         isSensitive: false
     )
 
+    func showFailure(title: String, message: String) {
+        content = .failure(title: title, message: message)
+    }
+
     func update(text: String, characterCount: Int, isSensitive: Bool) {
         content = ScreenTextCaptureToastContent.make(
             text: text,
@@ -65,9 +76,11 @@ private struct ScreenTextCaptureToastView: View {
     var body: some View {
         let content = model.content
         HStack(spacing: 12) {
-            Image(systemName: content.isSensitive ? "lock.shield.fill" : "checkmark.circle.fill")
+            Image(systemName: content.isFailure ? "exclamationmark.triangle.fill"
+                : content.isSensitive ? "lock.shield.fill" : "checkmark.circle.fill")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(content.isSensitive ? AnyShapeStyle(.orange) : AnyShapeStyle(.green))
+                .foregroundStyle(content.isFailure || content.isSensitive
+                    ? AnyShapeStyle(.orange) : AnyShapeStyle(.green))
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -122,12 +135,22 @@ final class ScreenTextCaptureToastPanelController {
     }
 
     func show(text: String, characterCount: Int, isSensitive: Bool) {
-        dismissTask?.cancel()
         model.update(text: text, characterCount: characterCount, isSensitive: isSensitive)
+        present(for: 2.6, label: L10n.string("extension.ocr.toast.accessibility", "Kopierbestätigung"))
+    }
+
+    func showFailure(title: String, message: String) {
+        model.showFailure(title: title, message: message)
+        present(for: 6, label: "\(title). \(message)")
+    }
+
+    private func present(for seconds: Double, label: String) {
+        dismissTask?.cancel()
+        panel.setAccessibilityLabel(label)
         positionPanel()
         panel.orderFrontRegardless()
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.6))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.hide()
         }

@@ -31,8 +31,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .displays,
-            dependencies: [.displayControl],
-            minimumTier: .pro
+            dependencies: [.displayControl]
         ),
         DisplayPilotFeatureDescriptor(
             id: .focusedVolumeKeys,
@@ -49,8 +48,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .displays,
-            dependencies: [.displayControl],
-            minimumTier: .pro
+            dependencies: [.displayControl]
         ),
         DisplayPilotFeatureDescriptor(
             id: .appVolume,

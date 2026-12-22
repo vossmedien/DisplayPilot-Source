@@ -74,7 +74,7 @@ extension DisplayHardwareStore {
         let limiter = rateLimiter
         // Detached tasks deliberately do not inherit task-local values. Carry
         // only the opaque permit that was authorized for this exact request;
-        // every check still re-evaluates session and commercial access live.
+        // every check still re-evaluates session and feature access live.
         let recoveryPermit = WorkspaceFeatureRecoveryContext.permit
         nativeBrightnessWriteTasksByDisplayID[displayKey] = Task.detached(priority: .userInitiated) {
             do {

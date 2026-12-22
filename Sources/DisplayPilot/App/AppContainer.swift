@@ -39,8 +39,7 @@ final class AppContainer {
     let clipboardAutoClearCoordinator: ClipboardAutoClearCoordinator
     let clipboardURLCleanCoordinator: ClipboardURLCleanCoordinator
     let extensionPlatformStore: ExtensionPlatformStore
-    let commercialStateStore: CommercialStateStore
-    let updateProvider: any UpdateProviding
+    let updateService: UpdateService
     lazy var settingsWindowController = SettingsWindowController(container: self)
     lazy var featureSetupWindowController = FeatureSetupWindowController(container: self)
     init(
@@ -56,44 +55,35 @@ final class AppContainer {
         ) ?? .shared
         self.uiQAMode = uiQAMode
         self.settingsStore = settingsStore
-        let commercialRuntime = Self.makeCommercialRuntime(settingsStore: settingsStore, distributionProfile: distributionProfile)
-        let commercialConfiguration = commercialRuntime.configuration
-        let commercialStateStore = commercialRuntime.stateStore
-        self.commercialStateStore = commercialStateStore
-        self.updateProvider = commercialRuntime.updateProvider
-        let accessProviders = Self.makeFeatureAccessProviders(settingsStore: settingsStore, commercialStateStore: commercialStateStore)
+        self.updateService = UpdateService.make(profile: distributionProfile)
+        let accessProviders = Self.makeFeatureAccessProviders(settingsStore: settingsStore)
         let coreFeatureAccessProvider = accessProviders.runtime
-        let featureRecoveryAccessProvider = accessProviders.recovery
         let featureMutationAccessProvider = accessProviders.mutation
-        let clipboardFeatureRuntimeAccessProvider = Self.makeClipboardFeatureRuntimeAccessProvider(settingsStore: settingsStore, commercialStateStore: commercialStateStore)
+        let clipboardFeatureRuntimeAccessProvider = Self.makeClipboardFeatureRuntimeAccessProvider(settingsStore: settingsStore)
         let rateLimiter = HardwareCommandRateLimiter()
         let hardwareStore = DisplayHardwareStore(
             ddcService: ddcService,
             rateLimiter: rateLimiter,
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         let displayNameStore = DisplayNameStore(settingsStore: settingsStore)
         let inputSwitchStore = Self.makeInputSwitchStore(
             settingsStore: settingsStore,
             webOSService: webOSService,
-            ddcService: ddcService, rateLimiter: rateLimiter,
-            commercialStateStore: commercialStateStore
+            ddcService: ddcService, rateLimiter: rateLimiter
         )
         let workspaceProfileStore = WorkspaceProfileStore(settingsStore: settingsStore, localDevice: settingsStore.localDevice)
         let windowRecoveryService = WindowRecoveryService(settingsStore: settingsStore)
         let windowLayoutStore = WindowLayoutStore(
             settingsStore: settingsStore,
             service: windowRecoveryService,
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         let windowTabGroupStore = Self.makeWindowTabGroupStore(
             settingsStore,
             windowRecoveryService,
             permissionChecker,
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         windowLayoutStore.setWindowTabGroupLayoutManager(windowTabGroupStore)
         self.hotKeyStore = HotKeyStore(settingsStore: settingsStore)
@@ -106,12 +96,10 @@ final class AppContainer {
         self.workspaceProfileStore = workspaceProfileStore
         self.displayStore = DisplayStore(
             settingsStore: settingsStore,
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         let scalingStore = DisplayScalingStore(
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         self.scalingStore = scalingStore
         self.hardwareStore = hardwareStore
@@ -119,8 +107,7 @@ final class AppContainer {
             displayNameStore: displayNameStore,
             settingsStore: settingsStore,
             hardwareStore: hardwareStore,
-            featureAccessProvider: coreFeatureAccessProvider,
-            recoveryAccessProvider: featureRecoveryAccessProvider
+            featureAccessProvider: coreFeatureAccessProvider
         )
         self.dimmingStore = dimmingStore
         self.adaptiveDisplayStore = AdaptiveDisplayStore(
@@ -205,9 +192,7 @@ final class AppContainer {
         )
         let deviceSyncManager = Self.makeDeviceSyncManager(
             uiQAMode: uiQAMode,
-            distributionProfile: distributionProfile,
-            commercialConfiguration: commercialConfiguration,
-            commercialStateStore: commercialStateStore
+            distributionProfile: distributionProfile
         )
         self.clipboardSyncStore = ClipboardSyncStore(
             settingsStore: settingsStore,
@@ -260,8 +245,7 @@ final class AppContainer {
             repositoryProvider: clipboardRepositoryProvider,
             permissionChecker: permissionChecker,
             overlayCoordinator: transientOverlayCoordinator,
-            recorderProjectLibrary: uiQAMode?.makeRecorderProjectLibrary() ?? RecorderProjectLibrary(),
-            commercialStateStore: commercialStateStore
+            recorderProjectLibrary: uiQAMode?.makeRecorderProjectLibrary() ?? RecorderProjectLibrary()
         )
     }
 }

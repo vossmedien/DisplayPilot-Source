@@ -13,8 +13,12 @@ liefert weder die Paketquellen noch fertige Frameworks oder Modelle mit.
 Die [mitgelieferten Lizenztexte](Sources/DisplayPilot/Resources/ThirdPartyNotices.txt)
 enthalten die MIT-Lizenz von Argmax und dessen Hinweise zu swift-transformers
 (Copyright 2022 Hugging Face SAS, Apache 2.0). Sie beziehen sich auf die dort
-genannten Bestandteile. Für [DisplayPilot selbst](COPYRIGHT.md) gilt der eigene
-Copyright-Hinweis.
+genannten Bestandteile. DisplayPilot selbst steht unter der
+[GPL-3.0-or-later](LICENSE).
+
+`sync-server/` und `hub/` beziehen ihre Pakete aus der npm-Registry. Die genauen
+Versionen stehen in der jeweiligen `pnpm-lock.yaml`, die Lizenztexte liegen den
+Paketen bei.
 
 Zur Laufzeit separat bezogene Modelle und Tokenizer unterliegen den Bedingungen
 ihrer jeweiligen Anbieter. Auch für die Apple-Entwicklungswerkzeuge, Systemdienste

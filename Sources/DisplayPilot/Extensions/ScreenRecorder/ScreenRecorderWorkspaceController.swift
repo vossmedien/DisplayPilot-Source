@@ -1,5 +1,4 @@
 import AppKit
-import LicenseCore
 import SwiftUI
 
 @MainActor
@@ -11,25 +10,26 @@ final class ScreenRecorderWorkspaceController: NSObject, NSWindowDelegate {
     init(
         settingsStore: DisplayPilotSettingsStore,
         selectionCoordinator: ScreenSelectionCoordinator,
-        projectLibrary: RecorderProjectLibrary = RecorderProjectLibrary(),
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        projectLibrary: RecorderProjectLibrary = RecorderProjectLibrary()
     ) {
         store = RecorderWorkspaceStore(
             settingsStore: settingsStore,
             selectionCoordinator: selectionCoordinator,
-            projectLibrary: projectLibrary,
-            productAccessProvider: productAccessProvider
+            projectLibrary: projectLibrary
         )
         super.init()
         hudController = RecorderHUDController(store: store)
     }
 
     func prepare() {
-        Task { [store] in await store.loadProjectsAndRecovery() }
+        // Recovery is reconciled at launch, but no project or proxy is opened
+        // before the recorder window is shown.
+        Task { [store] in await store.loadProjectsAndRecovery(selectsProject: false) }
     }
 
     func show(section: RecorderWorkspaceSection = .record) {
         store.navigate(to: section)
+        store.previewStore.setActive(true)
         // ScreenCaptureKit's system content picker is owned by Control Center
         // and is not presented reliably for a UIElement/accessory process on
         // current macOS releases. Promote only while the recorder workspace is
@@ -42,7 +42,7 @@ final class ScreenRecorderWorkspaceController: NSObject, NSWindowDelegate {
     }
 
     func showDefaultWorkspace() {
-        show(section: store.allows(.createRecording) ? .record : .library)
+        show(section: .record)
     }
 
     func beginNewRecording() {
@@ -79,6 +79,8 @@ final class ScreenRecorderWorkspaceController: NSObject, NSWindowDelegate {
         closing.contentViewController = nil
         closing.delegate = nil
         window = nil
+        // Releases the player and decoders; the editor keeps its edits.
+        store.previewStore.setActive(false)
         NSApp.setActivationPolicy(.accessory)
     }
 

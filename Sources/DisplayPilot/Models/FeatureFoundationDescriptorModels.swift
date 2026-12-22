@@ -44,7 +44,6 @@ struct DisplayPilotFeatureDescriptor: Identifiable, Equatable, Sendable {
     let dependencies: Set<DisplayPilotFeatureID>
     let conflicts: Set<DisplayPilotFeatureID>
     let shortcutIDs: [String]
-    let minimumTier: DisplayPilotProductTier
     let preservesDataWhenDisabled: Bool
 
     init(
@@ -64,7 +63,6 @@ struct DisplayPilotFeatureDescriptor: Identifiable, Equatable, Sendable {
         dependencies: Set<DisplayPilotFeatureID> = [],
         conflicts: Set<DisplayPilotFeatureID> = [],
         shortcutIDs: [String] = [],
-        minimumTier: DisplayPilotProductTier = .free,
         preservesDataWhenDisabled: Bool = true
     ) {
         self.id = id
@@ -83,7 +81,6 @@ struct DisplayPilotFeatureDescriptor: Identifiable, Equatable, Sendable {
         self.dependencies = dependencies
         self.conflicts = conflicts
         self.shortcutIDs = shortcutIDs
-        self.minimumTier = minimumTier
         self.preservesDataWhenDisabled = preservesDataWhenDisabled
     }
 

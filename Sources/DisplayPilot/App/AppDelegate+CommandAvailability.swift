@@ -53,16 +53,6 @@ extension AppDelegate {
     func featureAvailability(
         for descriptor: DisplayPilotFeatureDescriptor
     ) -> DisplayPilotCommandAvailability {
-        switch container.commercialStateStore.featureAccessState(for: descriptor) {
-        case .included:
-            break
-        case .requiresTier(let tier):
-            return .unavailable(L10n.format(
-                "feature.access.locked",
-                "Konfiguration bleibt erhalten; %@-Zugriff ist für die Laufzeit erforderlich.",
-                tier.title
-            ))
-        }
         return featureAvailability(
             isEnabled: DisplayPilotFeatureCatalog.isEnabled(
                 descriptor,

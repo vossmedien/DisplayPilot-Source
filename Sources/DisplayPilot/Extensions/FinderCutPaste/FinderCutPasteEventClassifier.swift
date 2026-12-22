@@ -8,9 +8,9 @@ enum FinderCutPasteKeyboardAction: Equatable, Sendable {
 }
 
 enum FinderCutPasteEventClassifier {
-    static let keyC: CGKeyCode = 8
-    static let keyV: CGKeyCode = 9
-    static let keyX: CGKeyCode = 7
+    static var keyC: CGKeyCode { KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "c", ansi: 8) }
+    static var keyV: CGKeyCode { KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "v", ansi: 9) }
+    static var keyX: CGKeyCode { KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "x", ansi: 7) }
     static let keyEscape: CGKeyCode = 53
 
     static func classify(

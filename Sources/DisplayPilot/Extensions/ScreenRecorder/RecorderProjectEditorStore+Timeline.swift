@@ -33,7 +33,6 @@ extension RecorderProjectEditorStore {
     }
 
     func undo() throws {
-        try requireEditingAccess()
         guard let current = document else { throw RecorderProjectEditorStoreError.projectNotLoaded }
         var candidateHistory = history
         guard var previous = candidateHistory.undo(current: current) else { return }
@@ -49,7 +48,6 @@ extension RecorderProjectEditorStore {
     }
 
     func redo() throws {
-        try requireEditingAccess()
         guard let current = document else { throw RecorderProjectEditorStoreError.projectNotLoaded }
         var candidateHistory = history
         guard var next = candidateHistory.redo(current: current) else { return }

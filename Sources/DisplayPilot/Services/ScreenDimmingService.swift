@@ -7,8 +7,10 @@ final class ScreenDimmingService {
     private var overlays: [UInt32: NSPanel] = [:]
     private var brightnessByDisplayID: [UInt32: Double] = [:]
     private var screenParametersObservation: AnyCancellable?
+    private let cursorController: DarkDisplayCursorControlling
 
-    init() {
+    init(cursorController: DarkDisplayCursorControlling = DarkDisplayCursorController()) {
+        self.cursorController = cursorController
         // A display that goes away can leave a shielded one as the last usable
         // display. Lifting the shield must not wait for the store refresh.
         screenParametersObservation = NotificationCenter.default
@@ -16,6 +18,7 @@ final class ScreenDimmingService {
             .sink { @Sendable [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.refreshCursorShields()
+                    self?.syncDarkDisplayCursor()
                 }
             }
     }
@@ -25,6 +28,11 @@ final class ScreenDimmingService {
         updateOverlay(for: displayID)
         // Whether another display may be shielded depends on this one.
         refreshCursorShields()
+        syncDarkDisplayCursor()
+    }
+
+    func restoreCursorVisibility() {
+        cursorController.restoreImmediately()
     }
 
     private func updateOverlay(for displayID: UInt32) {
@@ -40,12 +48,41 @@ final class ScreenDimmingService {
 
         Self.apply(presentation, to: overlay, frame: screen.frame)
         overlay.orderFrontRegardless()
+        if presentation.obscuresCursor, let contentView = overlay.contentView {
+            overlay.invalidateCursorRects(for: contentView)
+        }
     }
 
     private func refreshCursorShields() {
         for (displayID, overlay) in overlays {
             Self.applyCursorShield(presentation(for: displayID), to: overlay)
         }
+    }
+
+    private func syncDarkDisplayCursor() {
+        let activeDisplayIDs = NSScreen.screens.compactMap(\.displayPilotDirectDisplayID)
+        cursorController.updateDarkDisplayIDs(Self.cursorHiddenDisplayIDs(
+            overlayDisplayIDs: Set(overlays.keys),
+            activeDisplayIDs: activeDisplayIDs,
+            brightnessByDisplayID: brightnessByDisplayID
+        ))
+    }
+
+    static func cursorHiddenDisplayIDs(
+        overlayDisplayIDs: Set<UInt32>,
+        activeDisplayIDs: [UInt32],
+        brightnessByDisplayID: [UInt32: Double]
+    ) -> Set<UInt32> {
+        Set(overlayDisplayIDs.filter { displayID in
+            ScreenDimmingPresentation(
+                brightness: brightnessByDisplayID[displayID] ?? 1,
+                allowsCursorShield: allowsCursorShield(
+                    on: displayID,
+                    activeDisplayIDs: activeDisplayIDs,
+                    brightnessByDisplayID: brightnessByDisplayID
+                )
+            ).obscuresCursor
+        })
     }
 
     private func presentation(for displayID: UInt32) -> ScreenDimmingPresentation {
@@ -114,6 +151,7 @@ final class ScreenDimmingService {
         }
         brightnessByDisplayID = brightnessByDisplayID.filter { activeDisplayIDs.contains($0.key) }
         refreshCursorShields()
+        syncDarkDisplayCursor()
     }
 
     private func removeOverlay(for displayID: UInt32) {

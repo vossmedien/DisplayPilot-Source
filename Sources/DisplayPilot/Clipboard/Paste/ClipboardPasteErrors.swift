@@ -7,6 +7,7 @@ enum ClipboardPasteError: LocalizedError, Equatable {
     case destinationUnavailable
     case destinationFocusFailed
     case eventCreationFailed
+    case pasteboardChangedBeforePaste
 
     var errorDescription: String? {
         switch self {
@@ -28,6 +29,11 @@ enum ClipboardPasteError: LocalizedError, Equatable {
             )
         case .eventCreationFailed:
             L10n.string("clipboard.error.eventCreationFailed", "Der Einfügebefehl konnte nicht erzeugt werden.")
+        case .pasteboardChangedBeforePaste:
+            L10n.string(
+                "clipboard.error.pasteboardChangedBeforePaste",
+                "Die Zwischenablage hat sich vor dem Einsetzen geändert. Es wurde nichts eingefügt."
+            )
         }
     }
 }

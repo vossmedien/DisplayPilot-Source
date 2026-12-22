@@ -10,6 +10,13 @@ struct FeatureSetupCard: View {
     private var needsSeparateSetup: Bool { FeatureSetupDraft.separateSetupIDs.contains(descriptor.id) }
     private var isProtected: Bool { descriptor.id == .privacyGuard }
 
+    private func consent(id: DisplayPilotExtensionID, version: Int) -> Binding<Bool> {
+        Binding(
+            get: { store.draft.acceptedExtensionVersions[id.rawValue] == version },
+            set: { store.draft.acceptedExtensionVersions[id.rawValue] = $0 ? version : nil }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
@@ -28,7 +35,7 @@ struct FeatureSetupCard: View {
                         get: { isSelected }, set: { store.select($0, descriptor: descriptor) }
                     ))
                     .labelsHidden().toggleStyle(.checkbox)
-                    .disabled(isProtected || !store.canConfigure || (!isSelected && !store.permitsFeature(descriptor)))
+                    .disabled(isProtected)
                     .accessibilityIdentifier("feature-setup-toggle-\(descriptor.id.rawValue)")
                     .accessibilityHint(L10n.string("onboarding.toggle.hint", "Ändert nur den Entwurf. Übernahme erfolgt beim Abschluss."))
                 }
@@ -53,12 +60,7 @@ struct FeatureSetupCard: View {
                 Text(ExtensionCapabilityDisclosure.text(for: extensionDescriptor))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Toggle(L10n.string("onboarding.extension.consent", "Diese Zugriffe bewusst freigeben"), isOn: Binding(
-                    get: { store.draft.acceptedExtensionVersions[id.rawValue] == extensionDescriptor.schemaVersion },
-                    set: { accepted in
-                        store.draft.acceptedExtensionVersions[id.rawValue] = accepted ? extensionDescriptor.schemaVersion : nil
-                    }
-                ))
+                Toggle(L10n.string("onboarding.extension.consent", "Diese Zugriffe bewusst freigeben"), isOn: consent(id: id, version: extensionDescriptor.schemaVersion))
                 .toggleStyle(.checkbox)
                 .accessibilityIdentifier("feature-setup-consent-\(id.rawValue)")
             }

@@ -93,6 +93,22 @@ public final class SessionSecurityCoordinator {
         startResume(generation: transitionGeneration)
     }
 
+    /// Asks only the blocked participants again and leaves everything running
+    /// untouched while none of them can come back yet.
+    public func resumeUnblockedParticipants() async {
+        guard state == .active, !isTerminating, resumeTask == nil else { return }
+        let generation = transitionGeneration
+        for participant in participants
+        where blockedParticipantIdentifiers.contains(participant.identifier) {
+            let canResume = await participant.canResume()
+            guard isCurrent(generation), resumeTask == nil else { return }
+            if canResume {
+                revalidateBlockedParticipants()
+                return
+            }
+        }
+    }
+
     private func apply(_ event: SessionSecurityEvent) {
         switch event {
         case .systemWillSleep:

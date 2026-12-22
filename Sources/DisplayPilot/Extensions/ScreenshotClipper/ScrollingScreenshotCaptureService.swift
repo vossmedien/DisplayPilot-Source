@@ -3,33 +3,6 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-enum ScrollingScreenshotError: LocalizedError, Equatable {
-    case accessibilityRequired
-    case unsupportedView
-    case cancelled
-    case noOverlap
-    case outputTooLarge
-    case storageFailed
-    case compositionFailed
-
-    var errorDescription: String? {
-        switch self {
-        case .accessibilityRequired:
-            L10n.string("screenshot.scrolling.error.accessibility", "Scrolling-Aufnahmen benötigen Bedienungshilfen-Zugriff.")
-        case .unsupportedView:
-            L10n.string("screenshot.scrolling.error.unsupported", "Die ausgewählte Ansicht unterstützt kein geführtes seitenweises Scrollen.")
-        case .cancelled:
-            L10n.string("screenshot.scrolling.error.cancelled", "Scrolling-Aufnahme abgebrochen.")
-        case .noOverlap:
-            L10n.string("screenshot.scrolling.error.overlap", "Zwischen zwei Aufnahmen wurde keine verlässliche Überlappung gefunden.")
-        case .outputTooLarge:
-            L10n.string("screenshot.scrolling.error.size", "Die Aufnahme hat das sichere Größenlimit erreicht.")
-        case .storageFailed, .compositionFailed:
-            L10n.string("screenshot.scrolling.error.compose", "Die Scrolling-Aufnahme konnte nicht atomar zusammengesetzt werden.")
-        }
-    }
-}
-
 @MainActor
 final class ScrollingScreenshotCaptureService {
     nonisolated private static let maximumFrames = 20
@@ -107,8 +80,9 @@ final class ScrollingScreenshotCaptureService {
             displayID: selection.displayID
         )
         guard !token.isCancelled, !Task.isCancelled else { throw ScrollingScreenshotError.cancelled }
-        try await store(previous, index: 0, overlap: 0, directory: directory, records: &records)
-        var totalHeight = previous.height
+        // The first frame is stored once the second one shows what stays fixed.
+        var bands: ScrollingScreenshotStickyBands?
+        var totalHeight = 0
 
         captureLoop: for index in 1..<Self.maximumFrames {
             guard !token.isCancelled, !Task.isCancelled else { throw ScrollingScreenshotError.cancelled }
@@ -127,7 +101,7 @@ final class ScrollingScreenshotCaptureService {
             case .advanced:
                 break
             case .atEnd:
-                if records.count == 1 { throw ScrollingScreenshotError.unsupportedView }
+                if records.isEmpty { throw ScrollingScreenshotError.unsupportedView }
                 break captureLoop
             case .cancelled:
                 throw ScrollingScreenshotError.cancelled
@@ -142,24 +116,45 @@ final class ScrollingScreenshotCaptureService {
                 rect: selection.globalRect,
                 displayID: selection.displayID
             )
-            let comparison = await overlapDetector.compare(previous: previous, current: current)
+            if await overlapDetector.compare(previous: previous, current: current).isEffectivelyIdentical { break }
+            let fixed: ScrollingScreenshotStickyBands
+            if let bands {
+                fixed = bands
+            } else {
+                fixed = await ScrollingScreenshotStickyBands.detect(previous: previous, current: current)
+            }
+            guard previous.width == current.width, previous.height == current.height,
+                  let previousContent = fixed.content(of: previous),
+                  let currentContent = fixed.content(of: current)
+            else { throw ScrollingScreenshotError.noOverlap }
+            let comparison = await overlapDetector.compare(previous: previousContent, current: currentContent)
             if comparison.isEffectivelyIdentical { break }
             guard let overlap = comparison.overlapPixels,
                   overlap >= 1,
-                  overlap < current.height
+                  overlap < currentContent.height
             else { throw ScrollingScreenshotError.noOverlap }
-            let addedHeight = current.height - overlap
+            let addedHeight = currentContent.height - overlap
             guard addedHeight >= 8 else { break }
+            if bands == nil {
+                guard let head = fixed.leadingPart(of: previous) else { throw ScrollingScreenshotError.compositionFailed }
+                try await store(head, index: 0, overlap: 0, directory: directory, records: &records)
+                totalHeight = head.height
+                bands = fixed
+            }
             let newHeight = totalHeight + addedHeight
-            guard current.width <= Self.maximumOutputPixels / max(newHeight, 1) else {
+            guard current.width <= Self.maximumOutputPixels / max(newHeight + fixed.bottom, 1) else {
                 throw ScrollingScreenshotError.outputTooLarge
             }
-            try await store(current, index: index, overlap: overlap, directory: directory, records: &records)
+            try await store(currentContent, index: index, overlap: overlap, directory: directory, records: &records)
             totalHeight = newHeight
             previous = current
         }
 
-        guard records.count >= 2 else { throw ScrollingScreenshotError.unsupportedView }
+        guard records.count >= 2, let bands else { throw ScrollingScreenshotError.unsupportedView }
+        if let footer = bands.footer(of: previous) {
+            try await store(footer, index: Self.maximumFrames, overlap: 0, directory: directory, records: &records)
+            totalHeight += footer.height
+        }
         let result = try await compose(records: records, width: previous.width, totalHeight: totalHeight)
         guard !token.isCancelled, !Task.isCancelled else { throw ScrollingScreenshotError.cancelled }
         return result

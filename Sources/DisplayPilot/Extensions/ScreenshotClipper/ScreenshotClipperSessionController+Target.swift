@@ -1,3 +1,4 @@
+@preconcurrency import ScreenCaptureKit
 import AppKit
 import Foundation
 
@@ -60,5 +61,46 @@ extension ScreenshotClipperSessionController {
         }
         DisplayPilotLog.screenshot.info("Selected screenshot target source=prepared")
         return preparedTargetApplication
+    }
+}
+
+extension ScreenshotClipperSessionController {
+    func chooseMode() throws -> ScreenshotCaptureMode {
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
+        picker.addItems(withTitles: ScreenshotCaptureMode.allCases.map(\.title))
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = L10n.string("screenshot.capture.choose.title", "Screenshot aufnehmen")
+        alert.informativeText = L10n.string(
+            "screenshot.capture.choose.detail",
+            "Wähle die Quelle. Vor Clipboard oder Datei erscheint immer eine lokale Vorschau."
+        )
+        alert.accessoryView = picker
+        alert.addButton(withTitle: L10n.string("common.continue", "Fortfahren"))
+        alert.addButton(withTitle: L10n.string("common.cancel", "Abbrechen"))
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn,
+              ScreenshotCaptureMode.allCases.indices.contains(picker.indexOfSelectedItem)
+        else { throw ScreenSelectionError.cancelled }
+        return ScreenshotCaptureMode.allCases[picker.indexOfSelectedItem]
+    }
+
+    func capture(_ selection: RecorderContentSelection) async throws -> CGImage {
+        let configuration = SCStreamConfiguration()
+        let rect = selection.filter.contentRect
+        let scale = max(CGFloat(selection.filter.pointPixelScale), 1)
+        let width = max(Int((rect.width * scale).rounded()), 1)
+        let height = max(Int((rect.height * scale).rounded()), 1)
+        guard width <= ScreenshotEditorRenderer.maximumOutputPixels / height else {
+            throw ScreenshotEditorRendererError.outputTooLarge
+        }
+        configuration.width = width
+        configuration.height = height
+        configuration.showsCursor = false
+        configuration.capturesAudio = false
+        return try await SCScreenshotManager.captureImage(
+            contentFilter: selection.filter,
+            configuration: configuration
+        )
     }
 }

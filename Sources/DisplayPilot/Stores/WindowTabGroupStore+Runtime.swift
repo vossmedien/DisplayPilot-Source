@@ -60,6 +60,13 @@ extension WindowTabGroupStore {
         clearStoppedRuntimeState()
     }
 
+    /// Stops the runtime and returns only once parked members are on screen
+    /// again. The session security barrier must not have run yet.
+    func revealForTermination() async {
+        stopRuntime(revealsWindows: true)
+        await revealTask?.value
+    }
+
     private func restartCancelledShutdownAsReveal() {
         let cancelledDrain = revealTask
         runtimeGeneration &+= 1

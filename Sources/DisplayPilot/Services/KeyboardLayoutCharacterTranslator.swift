@@ -11,6 +11,7 @@ final class KeyboardLayoutCharacterTranslator: @unchecked Sendable {
 
     private let lock = NSLock()
     private var layout: (data: Data, keyboardType: UInt32)?
+    private var commandKeyCodes: [Character: CGKeyCode] = [:]
     private var observer: NSObjectProtocol?
 
     private init() {}
@@ -39,6 +40,26 @@ final class KeyboardLayoutCharacterTranslator: @unchecked Sendable {
         )
     }
 
+    /// The key that produces `character` while Command is held, so shortcuts follow
+    /// Dvorak-like layouts. Safe on any thread; `ansi` applies until a layout is known.
+    func commandKeyCode(for character: Character, ansi: CGKeyCode) -> CGKeyCode {
+        lock.withLock { commandKeyCodes[character] } ?? ansi
+    }
+
+    static func commandKeyCodes(layoutData: Data, keyboardType: UInt32) -> [Character: CGKeyCode] {
+        let command = UInt32(cmdKey >> 8) & 0xFF
+        var result: [Character: CGKeyCode] = [:]
+        for keyCode in UInt16(0)..<128 {
+            guard let value = translate(
+                keyCode: keyCode, modifierState: command,
+                layoutData: layoutData, keyboardType: keyboardType
+            )?.lowercased(), value.count == 1, let character = value.first, result[character] == nil
+            else { continue }
+            result[character] = keyCode
+        }
+        return result
+    }
+
     static func translate(keyCode: UInt16, modifierState: UInt32, layoutData: Data, keyboardType: UInt32) -> String? {
         var deadKeyState: UInt32 = 0
         var length = 0
@@ -62,6 +83,14 @@ final class KeyboardLayoutCharacterTranslator: @unchecked Sendable {
         if let source, let pointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) {
             current = (Unmanaged<CFData>.fromOpaque(pointer).takeUnretainedValue() as Data, UInt32(LMGetKbdType()))
         }
-        lock.withLock { layout = current }
+        adopt(layoutData: current?.data, keyboardType: current?.keyboardType ?? 0)
+    }
+
+    func adopt(layoutData: Data?, keyboardType: UInt32) {
+        let codes = layoutData.map { Self.commandKeyCodes(layoutData: $0, keyboardType: keyboardType) } ?? [:]
+        lock.withLock {
+            layout = layoutData.map { ($0, keyboardType) }
+            commandKeyCodes = codes
+        }
     }
 }

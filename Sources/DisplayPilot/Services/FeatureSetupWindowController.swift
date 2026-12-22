@@ -18,8 +18,7 @@ final class FeatureSetupWindowController: NSObject, NSWindowDelegate {
     func showIfNeeded() {
         guard !hasPresentedAutomatically,
               let progress = container.settingsStore.settings.featureSetup,
-              progress.automaticallyPresents, !progress.isCompleted,
-              container.commercialStateStore.allowsApplicationRuntime
+              progress.automaticallyPresents, !progress.isCompleted
         else { return }
         hasPresentedAutomatically = true
         show()
@@ -27,11 +26,10 @@ final class FeatureSetupWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         if window == nil {
-            let store = FeatureSetupStore(settingsStore: container.settingsStore, commercialStore: container.commercialStateStore)
+            let store = FeatureSetupStore(settingsStore: container.settingsStore)
             self.store = store
             let root = FeatureSetupView(
                 store: store, permissionStore: container.permissionStore,
-                commercialStore: container.commercialStateStore,
                 inputSwitchStore: container.inputSwitchStore,
                 onClose: { [weak self] in self?.close() },
                 onOpenSettings: { [weak self] section in

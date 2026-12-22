@@ -160,7 +160,10 @@ final class AudioRouter {
             onStateChange?()
             return failures.failedDevices
         case .failure(let error):
-            DisplayPilotLog.audio.error("Audio router start failed: \(error.localizedDescription, privacy: .public)")
+            let failure = error as NSError
+            DisplayPilotLog.audio.error(
+                "Audio router start failed domain=\(failure.domain, privacy: .public) code=\(failure.code, privacy: .public)"
+            )
             appliedSinkKey = nil
             mode = .stopped
             observeDefaultOutput(false)

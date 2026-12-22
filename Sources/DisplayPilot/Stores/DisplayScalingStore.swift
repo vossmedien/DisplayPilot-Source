@@ -11,7 +11,6 @@ final class DisplayScalingStore: ObservableObject {
 
     let service: DisplayScalingControlling
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     var cachedDisplaySignature: [String] = []
     var operationGeneration: UInt64 = 0
     var isFeatureRuntimeSuspended = false
@@ -19,21 +18,16 @@ final class DisplayScalingStore: ObservableObject {
 
     init(
         service: DisplayScalingControlling = DisplayScalingService(),
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.service = service
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
     }
 
     var hasDisplayControlAccess: Bool {
         guard !isSessionSecuritySuspended else { return false }
         return (!isFeatureRuntimeSuspended && featureAccessProvider(.displayControl))
-            || (
-                WorkspaceFeatureRecoveryContext.permits(.displayControl)
-                    && recoveryAccessProvider(.displayControl)
-            )
+            || WorkspaceFeatureRecoveryContext.permits(.displayControl)
     }
 
     func suspendForFeatureAccess() {

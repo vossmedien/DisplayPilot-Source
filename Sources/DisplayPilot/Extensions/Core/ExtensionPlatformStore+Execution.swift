@@ -20,7 +20,10 @@ extension ExtensionPlatformStore {
         source: ExtensionCommandSource,
         payload: [String: ExtensionValue]
     ) {
-        guard let token = beginExecution(extensionID: extensionID) else { return }
+        guard let token = beginExecution(extensionID: extensionID) else {
+            if executingExtensionIDs.contains(extensionID) { repeatRequested(extensionID) }
+            return
+        }
         Task { [weak self] in
             guard let self else { return }
             defer { finishExecution(extensionID: extensionID, token: token) }
@@ -39,6 +42,8 @@ extension ExtensionPlatformStore {
             } catch {
                 guard executionIsCurrent(extensionID: extensionID, token: token) else { return }
                 present(error: error, operation: commandID.rawValue)
+                // The settings page is closed when a shortcut fires.
+                if source == .hotKey, let message = lastError?.message { hotKeyFailureReporter(message) }
             }
         }
     }
@@ -60,6 +65,14 @@ extension ExtensionPlatformStore {
             payload: payload,
             token: token
         )
+    }
+
+    /// The shortcut was pressed again while the capture is still open: bring
+    /// back a covered editor or offer the list for a missing system picker.
+    private func repeatRequested(_ extensionID: DisplayPilotExtensionID) {
+        guard extensionID == .screenshotClipper else { return }
+        overlayCoordinator.restoreSuspended(.extension(extensionID))
+        screenshotSessionController.userRequestedAgain()
     }
 
     private func beginExecution(extensionID: DisplayPilotExtensionID) -> UUID? {
@@ -102,17 +115,7 @@ extension ExtensionPlatformStore {
         guard executionIsCurrent(extensionID: extensionID, token: token), let lifecycle else {
             throw DisplayPilotExtensionError.cancelled
         }
-        let descriptor = try descriptor(extensionID)
-        guard featureAccessProvider(descriptor) else {
-            throw DisplayPilotExtensionError.productAccessRequired
-        }
-        let capability = ExtensionProductAccessPolicy.capability(
-            extensionID: extensionID,
-            commandID: commandID
-        )
-        guard productAccessProvider(capability) else {
-            throw DisplayPilotExtensionError.productAccessRequired
-        }
+        _ = try descriptor(extensionID)
         let result: DisplayPilotExtensionCommandResult
         do {
             result = try await lifecycle.execute(DisplayPilotExtensionCommand(

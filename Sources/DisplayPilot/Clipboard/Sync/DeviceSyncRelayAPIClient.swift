@@ -2,12 +2,9 @@ import CryptoKit
 import Foundation
 
 actor DeviceSyncRelayAPIClient {
-    typealias CommercialAccessRevocationHandler = @MainActor @Sendable () async -> Void
-
     enum Authorization: Sendable {
         case none
-        case bootstrap(entitlement: String)
-        case localDevelopment
+        case bootstrap(relayToken: String?)
         case device(state: DeviceSyncLocalState, signingPrivateKey: Data)
     }
 
@@ -25,7 +22,7 @@ actor DeviceSyncRelayAPIClient {
                   policy.validatesResponse(responseURL)
             else { throw DeviceSyncError.incompatibleResponse }
             guard (200..<300).contains(http.statusCode) else {
-                let responseError = await classify(status: http.statusCode, data: data)
+                let responseError = classify(status: http.statusCode, data: data)
                 throw responseError
             }
             let health: HealthResponse
@@ -55,13 +52,11 @@ actor DeviceSyncRelayAPIClient {
     private let session: URLSession
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
-    private let commercialAccessRevocationHandler: CommercialAccessRevocationHandler
 
     init(
         baseURL: URL,
         allowsLocalHTTP: Bool = false,
-        session: URLSession? = nil,
-        commercialAccessRevocationHandler: @escaping CommercialAccessRevocationHandler = {}
+        session: URLSession? = nil
     ) throws {
         let policy = try DeviceSyncRelayEndpointPolicy(baseURL: baseURL, allowsLocalHTTP: allowsLocalHTTP)
         self.policy = policy
@@ -82,7 +77,6 @@ actor DeviceSyncRelayAPIClient {
         encoder.dateEncodingStrategy = .iso8601
         decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        self.commercialAccessRevocationHandler = commercialAccessRevocationHandler
     }
 
     func send<Body: Encodable & Sendable, Response: Decodable & Sendable>(
@@ -106,7 +100,7 @@ actor DeviceSyncRelayAPIClient {
                   policy.validatesResponse(responseURL)
             else { throw DeviceSyncError.invalidServerResponse }
             guard (200..<300).contains(http.statusCode) else {
-                let responseError = await classify(status: http.statusCode, data: responseData)
+                let responseError = classify(status: http.statusCode, data: responseData)
                 throw responseError
             }
             do {
@@ -130,11 +124,10 @@ actor DeviceSyncRelayAPIClient {
         switch authorization {
         case .none:
             break
-        case .bootstrap(let entitlement):
-            guard !entitlement.isEmpty else { throw DeviceSyncError.trialOrLicenseRequired }
-            request.setValue("Bearer \(entitlement)", forHTTPHeaderField: "Authorization")
-        case .localDevelopment:
-            request.setValue("1", forHTTPHeaderField: "X-DisplayPilot-Development-Access")
+        case .bootstrap(let relayToken):
+            if let relayToken, !relayToken.isEmpty {
+                request.setValue(relayToken, forHTTPHeaderField: "X-DisplayPilot-Relay-Token")
+            }
         case .device(let state, let privateKeyData):
             let timestamp = String(Int64(Date().timeIntervalSince1970))
             let nonce = UUID().uuidString.lowercased()
@@ -152,15 +145,11 @@ actor DeviceSyncRelayAPIClient {
         }
     }
 
-    private func classify(status: Int, data: Data) async -> DeviceSyncError {
+    private func classify(status: Int, data: Data) -> DeviceSyncError {
         struct ErrorBody: Decodable { let error: String }
         let code = (try? decoder.decode(ErrorBody.self, from: data).error) ?? ""
-        if [
-            "license_revoked", "product_access_revoked", "receipt_denied",
-            "entitlement_no_longer_active"
-        ].contains(code) {
-            await commercialAccessRevocationHandler()
-            return .licenseExpiredOrRevoked
+        if status == 401, code == "relay_token_required" || code == "relay_token_invalid" {
+            return .relayTokenRejected
         }
         if status == 401 || status == 403 {
             if code == "pairing_secret_invalid" || code == "pairing_receipt_invalid" {
@@ -168,13 +157,6 @@ actor DeviceSyncRelayAPIClient {
             }
             if code == "recovery_invalid" { return .invalidRecoveryCode }
             if code == "device_revoked" { return .deviceRevoked }
-            if code == "entitlement_required" { return .trialOrLicenseRequired }
-            if ["entitlement_invalid", "entitlement_denied"].contains(code) {
-                return .licenseExpiredOrRevoked
-            }
-            if code == "pairing_entitlement_mismatch" || code == "recovery_entitlement_mismatch" {
-                return .deviceRevoked
-            }
             return .incompatibleResponse
         }
         if status == 404 {

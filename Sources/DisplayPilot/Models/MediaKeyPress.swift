@@ -2,6 +2,11 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 
+struct MediaKeyEvent: Equatable, Sendable {
+    let press: MediaKeyPress
+    let isKeyUp: Bool
+}
+
 enum MediaKeyPress: Equatable, Sendable {
     case brightness(BrightnessKeyDirection)
     case volume(VolumeKeyCommand)
@@ -11,11 +16,26 @@ enum MediaKeyPress: Equatable, Sendable {
         event: CGEvent,
         functionKeysAreStandard: Bool = false
     ) -> MediaKeyPress? {
+        guard let mediaEvent = mediaEvent(
+            from: type,
+            event: event,
+            functionKeysAreStandard: functionKeysAreStandard
+        ), !mediaEvent.isKeyUp else {
+            return nil
+        }
+        return mediaEvent.press
+    }
+
+    static func mediaEvent(
+        from type: CGEventType,
+        event: CGEvent,
+        functionKeysAreStandard: Bool = false
+    ) -> MediaKeyEvent? {
         if type == .keyDown {
             return fromFunctionKeyEvent(
                 event,
                 functionKeysAreStandard: functionKeysAreStandard
-            )
+            ).map { MediaKeyEvent(press: $0, isKeyUp: false) }
         }
 
         // Read subtype/data1 straight from the CGEvent: NSEvent(cgEvent:) runs
@@ -33,26 +53,32 @@ enum MediaKeyPress: Equatable, Sendable {
         let keyCode = Int((data & 0xFFFF_0000) >> 16)
         let keyState = Int((data & 0x0000_FF00) >> 8)
 
-        // Auto-repeat arrives as key-down with the repeat flag; key-up (0x0B)
-        // must not count as a second step.
-        guard keyState == MediaKeyConstants.keyDownState else {
-            return nil
-        }
-
-        switch keyCode {
-        case MediaKeyConstants.soundUp:
-            return .volume(.up)
-        case MediaKeyConstants.soundDown:
-            return .volume(.down)
-        case MediaKeyConstants.brightnessUp:
-            return .brightness(.up)
-        case MediaKeyConstants.brightnessDown:
-            return .brightness(.down)
-        case MediaKeyConstants.mute:
-            return .volume(.mute)
+        let isKeyUp: Bool
+        switch keyState {
+        case MediaKeyConstants.keyDownState:
+            isKeyUp = false
+        case MediaKeyConstants.keyUpState:
+            isKeyUp = true
         default:
             return nil
         }
+
+        let press: MediaKeyPress
+        switch keyCode {
+        case MediaKeyConstants.soundUp:
+            press = .volume(.up)
+        case MediaKeyConstants.soundDown:
+            press = .volume(.down)
+        case MediaKeyConstants.brightnessUp:
+            press = .brightness(.up)
+        case MediaKeyConstants.brightnessDown:
+            press = .brightness(.down)
+        case MediaKeyConstants.mute:
+            press = .volume(.mute)
+        default:
+            return nil
+        }
+        return MediaKeyEvent(press: press, isKeyUp: isKeyUp)
     }
 
     private static func fromFunctionKeyEvent(
@@ -111,6 +137,7 @@ private enum MediaKeyConstants {
     static let subtypeField = CGEventField(rawValue: 99)!
     static let data1Field = CGEventField(rawValue: 149)!
     static let keyDownState = 0x0A
+    static let keyUpState = 0x0B
     static let externalBrightnessUp = 144
     static let externalBrightnessDown = 145
     static let soundUp = 0

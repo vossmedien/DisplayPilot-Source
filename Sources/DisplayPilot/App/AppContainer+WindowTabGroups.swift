@@ -5,8 +5,7 @@ extension AppContainer {
         _ settingsStore: DisplayPilotSettingsStore,
         _ recoveryService: WindowRecoveryService,
         _ permissionChecker: any PermissionChecking,
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider,
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider
     ) -> WindowTabGroupStore {
         WindowTabGroupStore(
             settingsStore: settingsStore,
@@ -14,8 +13,7 @@ extension AppContainer {
                 recoveryService: recoveryService,
                 permissionChecker: permissionChecker
             ),
-            featureAccessProvider: featureAccessProvider,
-            recoveryAccessProvider: recoveryAccessProvider
+            featureAccessProvider: featureAccessProvider
         )
     }
 }

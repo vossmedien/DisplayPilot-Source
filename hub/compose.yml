@@ -1,0 +1,123 @@
+name: displaypilot-video-hub
+
+services:
+  postgres:
+    image: postgres:18.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-displaypilot_hub}
+      POSTGRES_USER: ${POSTGRES_USER:-displaypilot_hub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [internal]
+
+  hub-api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      HUB_DEPLOYMENT_ENV: ${HUB_DEPLOYMENT_ENV:-local}
+      HUB_DATABASE_URL: ${HUB_DATABASE_URL:?HUB_DATABASE_URL is required}
+      HUB_PUBLIC_ORIGIN: ${HUB_PUBLIC_ORIGIN:-http://127.0.0.1:8890}
+      HUB_COOKIE_SECURE: ${HUB_COOKIE_SECURE:-false}
+      HUB_SESSION_TTL_SECONDS: ${HUB_SESSION_TTL_SECONDS:-43200}
+      HUB_MEDIA_DIRECTORY: /var/lib/displaypilot-hub/media
+      HUB_SETUP_TOKEN_FILE: /var/lib/displaypilot-hub/media/.bootstrap/setup-token
+      HUB_MIN_MEDIA_FREE_BYTES: ${HUB_MIN_MEDIA_FREE_BYTES:-1073741824}
+      HUB_PORT: 3000
+      HUB_TRUST_PROXY_HOPS: 1
+      HUB_LOG_LEVEL: ${HUB_LOG_LEVEL:-info}
+      HUB_REQUEST_TIMEOUT_MS: ${HUB_REQUEST_TIMEOUT_MS:-900000}
+      HUB_PAIRING_TTL_SECONDS: ${HUB_PAIRING_TTL_SECONDS:-300}
+      HUB_UPLOAD_TTL_SECONDS: ${HUB_UPLOAD_TTL_SECONDS:-86400}
+      HUB_UPLOAD_MAX_BYTES: ${HUB_UPLOAD_MAX_BYTES:-21474836480}
+      HUB_UPLOAD_MAX_CHUNK_BYTES: ${HUB_UPLOAD_MAX_CHUNK_BYTES:-67108864}
+      HUB_UPLOAD_MAX_ACTIVE_SESSIONS: ${HUB_UPLOAD_MAX_ACTIVE_SESSIONS:-64}
+      HUB_UPLOAD_MAX_ACTIVE_SESSIONS_PER_OWNER: ${HUB_UPLOAD_MAX_ACTIVE_SESSIONS_PER_OWNER:-4}
+      HUB_UPLOAD_MAX_RESERVED_BYTES: ${HUB_UPLOAD_MAX_RESERVED_BYTES:-85899345920}
+      HUB_UPLOAD_MAX_RESERVED_BYTES_PER_OWNER: ${HUB_UPLOAD_MAX_RESERVED_BYTES_PER_OWNER:-42949672960}
+      HUB_UPLOAD_MAX_CONCURRENT_APPENDS: ${HUB_UPLOAD_MAX_CONCURRENT_APPENDS:-16}
+      HUB_UPLOAD_MAX_CONCURRENT_APPENDS_PER_OWNER: ${HUB_UPLOAD_MAX_CONCURRENT_APPENDS_PER_OWNER:-2}
+      HUB_UPLOAD_MAX_CONCURRENT_VALIDATIONS: ${HUB_UPLOAD_MAX_CONCURRENT_VALIDATIONS:-2}
+      HUB_DPVIDEO_MAX_ENTRIES: ${HUB_DPVIDEO_MAX_ENTRIES:-10000}
+      HUB_DPVIDEO_MAX_ENTRY_BYTES: ${HUB_DPVIDEO_MAX_ENTRY_BYTES:-21474836480}
+      HUB_DPVIDEO_MAX_UNPACKED_BYTES: ${HUB_DPVIDEO_MAX_UNPACKED_BYTES:-53687091200}
+      HUB_DPVIDEO_MAX_COMPRESSION_RATIO: ${HUB_DPVIDEO_MAX_COMPRESSION_RATIO:-200}
+      HUB_DPVIDEO_MAX_METADATA_BYTES: ${HUB_DPVIDEO_MAX_METADATA_BYTES:-16777216}
+      HUB_DPVIDEO_MAX_IMAGE_BYTES: ${HUB_DPVIDEO_MAX_IMAGE_BYTES:-33554432}
+      HUB_DPVIDEO_MAX_IMAGE_PIXELS: ${HUB_DPVIDEO_MAX_IMAGE_PIXELS:-40000000}
+      HUB_DPVIDEO_MAX_IMAGE_DIMENSION: ${HUB_DPVIDEO_MAX_IMAGE_DIMENSION:-16384}
+      HUB_DPVIDEO_MAX_CAPTION_TRACKS: ${HUB_DPVIDEO_MAX_CAPTION_TRACKS:-32}
+      HUB_TRANSCRIPT_MAX_SEGMENTS: ${HUB_TRANSCRIPT_MAX_SEGMENTS:-50000}
+      HUB_CHAPTER_MAX_MARKERS: ${HUB_CHAPTER_MAX_MARKERS:-2000}
+      HUB_TRASH_RETENTION_DAYS: ${HUB_TRASH_RETENTION_DAYS:-30}
+      HUB_SWEEP_INTERVAL_SECONDS: ${HUB_SWEEP_INTERVAL_SECONDS:-21600}
+      HUB_ORPHAN_GRACE_SECONDS: ${HUB_ORPHAN_GRACE_SECONDS:-86400}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    volumes:
+      - media-data:/var/lib/displaypilot-hub/media
+    networks: [internal]
+
+  hub-web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [internal]
+
+  caddy:
+    image: caddy:2.11.4-alpine
+    restart: unless-stopped
+    environment:
+      HUB_SITE_ADDRESS: ${HUB_CADDY_SITE_ADDRESS:-:8080}
+    ports:
+      - "${HUB_BIND_ADDRESS:-127.0.0.1}:${HUB_LOCAL_PORT:-8890}:8080"
+      - "${HUB_BIND_ADDRESS:-127.0.0.1}:${HUB_ACME_HTTP_PORT:-8088}:80"
+      - "${HUB_BIND_ADDRESS:-127.0.0.1}:${HUB_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      hub-api:
+        condition: service_healthy
+      hub-web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2015/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - internal
+      - edge
+
+networks:
+  internal:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  media-data:
+  caddy-data:
+  caddy-config:

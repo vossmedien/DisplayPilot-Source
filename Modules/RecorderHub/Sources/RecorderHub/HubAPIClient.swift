@@ -53,10 +53,6 @@ public struct HubAPIClient: Sendable {
         try await get("/api/v1/system/status", scope: .publicEndpoint)
     }
 
-    public func activationStatus() async throws -> HubActivationStatus {
-        try await get("/api/v1/activation", scope: .adminRead)
-    }
-
     /// Exchanges a one-time code and atomically rotates the device token in the
     /// injected secret store. The response is parsed manually so raw token
     /// material never enters a Codable model.

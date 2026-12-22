@@ -82,8 +82,7 @@ final class ScreenshotShortcutOverrideService: @unchecked Sendable {
     private let consumedKeys = ScreenshotShortcutConsumedKeyState()
     private let inputDiagnostics: InputEventDiagnostics
     private let onAction: @MainActor @Sendable (ScreenshotShortcutOverrideAction) -> Void
-    private var eventTap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var eventTap: InputEventTapWorker?
 
     init(
         permissionChecker: any PermissionChecking = SystemPermissionChecker(),
@@ -106,37 +105,23 @@ final class ScreenshotShortcutOverrideService: @unchecked Sendable {
         let mask = [CGEventType.keyDown, .keyUp].reduce(CGEventMask(0)) { result, type in
             result | CGEventMask(1 << type.rawValue)
         }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: Self.eventCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ),
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        else { throw ScreenshotShortcutOverrideError.eventTapUnavailable }
-
+        // This tap sees every key press on the Mac, so it must not depend on
+        // how busy the main thread is.
+        let tap = InputEventTapWorker(
+            eventsOfInterest: mask, diagnostics: inputDiagnostics, kind: .screenshot
+        ) { [weak self] type, event in
+            guard let self else { return Unmanaged.passUnretained(event) }
+            return self.handle(type: type, event: event)
+        }
+        guard tap.start() else { throw ScreenshotShortcutOverrideError.eventTapUnavailable }
         eventTap = tap
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        inputDiagnostics.recordRegistration(.screenshot)
         DisplayPilotLog.hotKey.info("macOS screenshot shortcut override started")
     }
 
     @MainActor
     func stop() {
-        if let eventTap {
-            inputDiagnostics.recordStop(.screenshot)
-            CGEvent.tapEnable(tap: eventTap, enable: false)
-            CFMachPortInvalidate(eventTap)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
+        eventTap?.stop()
         eventTap = nil
-        runLoopSource = nil
         consumedKeys.reset()
     }
 
@@ -148,12 +133,11 @@ final class ScreenshotShortcutOverrideService: @unchecked Sendable {
         return missing
     }
 
-    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let startedAt = DispatchTime.now().uptimeNanoseconds
         defer { inputDiagnostics.recordCallback(.screenshot, type: type, startedAt: startedAt) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            Task { @MainActor [weak self] in self?.reenable() }
-            return Unmanaged.passUnretained(event)
+            return Unmanaged.passUnretained(event) // Recovery belongs to this tap's worker.
         }
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
         if type == .keyUp {
@@ -177,20 +161,5 @@ final class ScreenshotShortcutOverrideService: @unchecked Sendable {
             Task { @MainActor [onAction] in onAction(action) }
         }
         return nil
-    }
-
-    @MainActor
-    private func reenable() {
-        guard let eventTap else { return }
-        CGEvent.tapEnable(tap: eventTap, enable: true)
-        inputDiagnostics.recordRecoveryAttempt(.screenshot)
-    }
-
-    private static let eventCallback: CGEventTapCallBack = { _, type, event, userInfo in
-        guard let userInfo else { return Unmanaged.passUnretained(event) }
-        let service = Unmanaged<ScreenshotShortcutOverrideService>
-            .fromOpaque(userInfo)
-            .takeUnretainedValue()
-        return service.handle(type: type, event: event)
     }
 }

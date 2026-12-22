@@ -32,7 +32,6 @@ extension AppDelegate {
     }
 
     func resumeSessionActionSurfaces() {
-        guard commercialProductActionsAllowed else { return }
         refreshWindowExceptions()
         configureHotKeys()
         configureAutomationHotKeys()

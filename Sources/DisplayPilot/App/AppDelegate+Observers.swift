@@ -133,6 +133,8 @@ extension AppDelegate {
             event: .sessionDidUnlock
         )
 
+        observeStrandedDisplayRecovery()
+
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { @Sendable [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
@@ -151,14 +153,6 @@ extension AppDelegate {
                     self.store?.refresh()
                     self.scheduleDisplayDependentRefresh(reason: "screenParameters", invalidatesCaches: true)
                     self.configureWindowDragSnap()
-                }
-            }
-            .store(in: &cancellables)
-
-        NotificationCenter.default.publisher(for: .NSSystemClockDidChange)
-            .sink { @Sendable [weak self] _ in
-                DispatchQueue.main.async { [weak self] in
-                    self?.container.commercialStateStore.handleSystemClockChange()
                 }
             }
             .store(in: &cancellables)
@@ -185,9 +179,6 @@ extension AppDelegate {
             .sink { @Sendable [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
                     self?.handleSessionSecurityEvent(event)
-                    if event == .systemDidWake {
-                        self?.container.commercialStateStore.handleWake()
-                    }
                 }
             }
             .store(in: &cancellables)

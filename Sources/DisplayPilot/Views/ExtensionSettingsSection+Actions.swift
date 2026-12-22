@@ -1,22 +1,15 @@
-import LicenseCore
 import SwiftUI
 
 extension ExtensionSettingsSection {
     func commandRows(
         descriptor: DisplayPilotExtensionDescriptor,
-        state: DisplayPilotExtensionSettings,
-        productGate: FeatureToolboxProductGate
+        state: DisplayPilotExtensionSettings
     ) -> some View {
-        let feature = DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
         let rowLayout = featureCenterTextSize.usesStackedControls
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 8) {
             ForEach(descriptor.commands) { command in
-                let commandCapability = ExtensionProductAccessPolicy.capability(
-                    extensionID: descriptor.id,
-                    commandID: command.id
-                )
                 rowLayout {
                     Label(command.title, systemImage: command.systemImage)
                         .featureCenterFont(.subheadline)
@@ -31,7 +24,6 @@ extension ExtensionSettingsSection {
                                     .shortcutsByCommandID[command.id.rawValue] ?? shortcut
                             },
                             set: { shortcut in
-                                guard toolboxProductGate(for: feature).allowsMutations else { return }
                                 store.setShortcut(
                                     shortcut,
                                     commandID: command.id,
@@ -62,7 +54,6 @@ extension ExtensionSettingsSection {
                             ))
                     }
                     Button {
-                        guard toolboxProductGate(for: feature).allowsMutations else { return }
                         store.execute(extensionID: descriptor.id, commandID: command.id, source: .settings)
                     } label: {
                         Image(systemName: store.executingExtensionIDs.contains(descriptor.id) ? "hourglass" : "play.fill")
@@ -70,9 +61,7 @@ extension ExtensionSettingsSection {
                     .buttonStyle(.borderless)
                     .help(command.title)
                     .disabled(
-                        !productGate.allowsMutations
-                            || !commercialStateStore.allows(commandCapability)
-                            || store.executingExtensionIDs.contains(descriptor.id)
+                        store.executingExtensionIDs.contains(descriptor.id)
                             || store.runtimeStates[descriptor.id] != .active
                     )
                     }
@@ -97,8 +86,6 @@ extension ExtensionSettingsSection {
         Binding(
             get: { settingsStore.settings.extensions.state(for: descriptor.id).isEnabled },
             set: { enabled in
-                let feature = DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-                guard toolboxProductGate(for: feature).allowsMutations else { return }
                 let state = settingsStore.settings.extensions.state(for: descriptor.id)
                 if enabled, state.acceptedCapabilityDisclosureVersion != descriptor.schemaVersion {
                     pendingEnableID = descriptor.id
@@ -109,28 +96,9 @@ extension ExtensionSettingsSection {
         )
     }
 
-    func toolboxProductGate(
-        for descriptor: DisplayPilotFeatureDescriptor
-    ) -> FeatureToolboxProductGate {
-        let permitsFeatureConfiguration = if descriptor.id == .extensionFeature(.screenRecorder) {
-            commercialStateStore.allows(.readExistingData)
-        } else {
-            commercialStateStore.allowsProductActions
-        }
-        return FeatureToolboxProductGate(
-            allowsApplicationRuntime: commercialStateStore.allowsApplicationRuntime,
-            allowsProductActions: permitsFeatureConfiguration,
-            accessState: commercialStateStore.featureAccessState(for: descriptor)
-        )
-    }
-
     var canConfirmPendingEnable: Bool {
-        guard let id = pendingEnableID,
-              let descriptor = store.descriptors.first(where: { $0.id == id })
-        else { return false }
-        return toolboxProductGate(
-            for: DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-        ).allowsMutations
+        guard let id = pendingEnableID else { return false }
+        return store.descriptors.contains { $0.id == id }
     }
 
     func confirmPendingEnable() {
@@ -141,9 +109,6 @@ extension ExtensionSettingsSection {
             return
         }
         defer { pendingEnableID = nil }
-        guard toolboxProductGate(
-            for: DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-        ).allowsMutations else { return }
         settingsStore.updateExtensionSettings(extensionID: id) {
             $0.acceptedCapabilityDisclosureVersion = descriptor.schemaVersion
             $0.isEnabled = true

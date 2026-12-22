@@ -29,6 +29,8 @@ final class RecorderPreviewStore: ObservableObject {
     private var waveformTask: Task<Void, Never>?
     private var monitorTask: Task<Void, Never>?
     private var activeLoadID: UUID?
+    private var isActive = false
+    private var boundProject: (document: RecorderProjectDocument, bundleURL: URL)?
 
     init() {
         player.actionAtItemEnd = .pause
@@ -55,12 +57,31 @@ final class RecorderPreviewStore: ObservableObject {
             .sink { @Sendable [weak self] document, url in
                 Task { @MainActor [weak self] in
                     guard let document, let url else {
-                        self?.clear()
+                        self?.present(nil)
                         return
                     }
-                    self?.load(document: document, bundleURL: url)
+                    self?.present((document, url))
                 }
             }
+    }
+
+    func present(_ project: (document: RecorderProjectDocument, bundleURL: URL)?) {
+        boundProject = project
+        guard let project else {
+            clear()
+            return
+        }
+        if isActive { load(document: project.document, bundleURL: project.bundleURL) }
+    }
+
+    func setActive(_ active: Bool) {
+        guard active != isActive else { return }
+        isActive = active
+        if active {
+            present(boundProject)
+        } else {
+            clear()
+        }
     }
 
     func load(document: RecorderProjectDocument, bundleURL: URL) {

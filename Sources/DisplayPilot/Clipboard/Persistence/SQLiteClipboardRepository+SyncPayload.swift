@@ -24,6 +24,12 @@ extension SQLiteClipboardRepository {
         }
     }
 
+    /// Marks a damaged remote body apart from local decoding failures, which must abort the pull.
+    private static func decodeRemoteBody<Value: Decodable>(_ type: Value.Type, from data: Data) throws -> Value {
+        do { return try PropertyListDecoder().decode(type, from: data) }
+        catch { throw ClipboardSyncError.invalidPayload }
+    }
+
     func encryptedRemoteLibraryPayload(
         _ payload: ClipboardSyncPayload,
         kind: ClipboardLibraryEntityKind
@@ -35,17 +41,17 @@ extension SQLiteClipboardRepository {
         let localBody: Data
         switch kind {
         case .collection:
-            var value = try PropertyListDecoder().decode(ClipboardCollection.self, from: body)
+            var value = try Self.decodeRemoteBody(ClipboardCollection.self, from: body)
             guard value.id == payload.entityIdentifier else { throw ClipboardSyncError.metadataMismatch }
             let localPermission = try await collections().first(where: { $0.id == value.id })?.isSharedWithMCP ?? false
             value.isSharedWithMCP = localPermission
             localBody = try encoder.encode(value)
         case .smartCollection:
-            let value = try PropertyListDecoder().decode(SmartCollectionRule.self, from: body)
+            let value = try Self.decodeRemoteBody(SmartCollectionRule.self, from: body)
             guard value.id == payload.entityIdentifier else { throw ClipboardSyncError.metadataMismatch }
             localBody = try encoder.encode(value)
         case .snippet:
-            var value = try PropertyListDecoder().decode(ClipboardSnippet.self, from: body)
+            var value = try Self.decodeRemoteBody(ClipboardSnippet.self, from: body)
             guard value.id == payload.entityIdentifier else { throw ClipboardSyncError.metadataMismatch }
             let localExpansion = try await snippets().first(where: { $0.id == value.id })?.isExpansionEnabled ?? false
             value.isExpansionEnabled = localExpansion

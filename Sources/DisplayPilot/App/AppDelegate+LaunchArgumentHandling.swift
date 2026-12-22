@@ -7,7 +7,7 @@ extension AppDelegate {
         guard let request = DisplayPilotLaunchRequest.parse(arguments: arguments) else { return }
 
         if request == .windowSwitcher {
-            guard requireCommercialProductAccess(), isCoreFeatureEnabled(.windowSwitcher) else { return }
+            guard isCoreFeatureEnabled(.windowSwitcher) else { return }
             // The explicit diagnostic/deep-link route does not consume global
             // keyboard events. Keeping it available is essential for inspecting
             // the switcher and its permission guidance when the event tap itself
@@ -35,15 +35,14 @@ extension AppDelegate {
             case .settings(let section):
                 container.settingsWindowController.show(section: section)
             case .popover:
-                guard requireCommercialProductAccess() else { return }
                 await showPopoverWhenReady()
             case .windowSwitcher:
                 break
             case .clipboardShelf:
-                guard requireCommercialProductAccess(), isCoreFeatureEnabled(.clipboardShelf) else { return }
+                guard isCoreFeatureEnabled(.clipboardShelf) else { return }
                 container.clipboardShelfStore.present()
             case .commandPalette:
-                guard requireCommercialProductAccess(), isCoreFeatureEnabled(.commandPalette) else { return }
+                guard isCoreFeatureEnabled(.commandPalette) else { return }
                 commandPalettePanelController?.show()
                 if InternalRuntimeAccessPolicy.allows(),
                    let value = arguments.first(where: { $0.hasPrefix("--ui-qa-command-query=") }) {
@@ -53,13 +52,11 @@ extension AppDelegate {
                 }
             case .cleanURL:
                 guard InternalRuntimeAccessPolicy.allows(),
-                      requireCommercialProductAccess(),
                       isCoreFeatureEnabled(.clipboardCleanURL)
                 else { return }
                 _ = container.clipboardURLCleanCoordinator.presentCurrentClipboard()
             case .quickPanel:
                 guard InternalRuntimeAccessPolicy.allows(),
-                      requireCommercialProductAccess(),
                       isCoreFeatureEnabled(.quickPanel)
                 else { return }
                 quickPanelController?.show()
@@ -67,8 +64,7 @@ extension AppDelegate {
                 await performClipboardHygieneAssessmentForUIQA()
             case .screenshotEditorQA:
                 guard InternalRuntimeAccessPolicy.allows(),
-                      let uiQAMode = container.uiQAMode,
-                      requireCommercialProductAccess()
+                      let uiQAMode = container.uiQAMode
                 else { return }
                 do {
                     let image = try uiQAMode.makeScreenshotEditorImage()
@@ -84,8 +80,7 @@ extension AppDelegate {
                  .recorderExportQA,
                  .recorderHubQA:
                 guard InternalRuntimeAccessPolicy.allows(),
-                      container.uiQAMode != nil,
-                      requireCommercialProductAccess()
+                      container.uiQAMode != nil
                 else { return }
                 let controller = container.extensionPlatformStore.screenRecorderController
                 await controller.store.loadProjectsAndRecovery()

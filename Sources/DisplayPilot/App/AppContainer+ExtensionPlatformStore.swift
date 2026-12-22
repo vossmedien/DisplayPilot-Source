@@ -7,8 +7,7 @@ extension AppContainer {
         repositoryProvider: ClipboardRepositoryProvider,
         permissionChecker: any PermissionChecking,
         overlayCoordinator: TransientOverlayCoordinator,
-        recorderProjectLibrary: RecorderProjectLibrary,
-        commercialStateStore: CommercialStateStore
+        recorderProjectLibrary: RecorderProjectLibrary
     ) -> ExtensionPlatformStore {
         ExtensionPlatformStore(
             settingsStore: settingsStore,
@@ -16,18 +15,8 @@ extension AppContainer {
             permissionChecker: permissionChecker,
             overlayCoordinator: overlayCoordinator,
             recorderProjectLibrary: recorderProjectLibrary,
-            productAccessProvider: { [weak commercialStateStore] capability in
-                commercialStateStore?.allows(capability) ?? false
-            },
-            featureAccessProvider: { [weak commercialStateStore] descriptor in
-                guard let commercialStateStore else { return false }
-                return commercialStateStore.featureAccessState(
-                    for: DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-                ).isAllowed
-            },
             clipboardFeatureRuntimeAccessProvider: makeClipboardFeatureRuntimeAccessProvider(
-                settingsStore: settingsStore,
-                commercialStateStore: commercialStateStore
+                settingsStore: settingsStore
             )
         )
     }

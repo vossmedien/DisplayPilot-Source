@@ -71,7 +71,11 @@ extension SensitiveClipboardVaultService {
             // Keep the legacy ciphertext until the complete canonical file is durable.
             // A failed write/removal must not publish a successful cleanup or unlock.
             try Task.checkCancellation()
-            try writeSealed(SensitiveClipboardVaultSealedFile(records: envelopes))
+            var consolidated = sealed
+            consolidated.records = envelopes
+            let retainedIDs = Set(records.map(\.id))
+            consolidated.noteEvictions(entries.map(\.record.id).filter { !retainedIDs.contains($0) })
+            try writeSealed(consolidated)
             if hasLegacy {
                 try Task.checkCancellation()
                 try fileOperations.remove(vaultURL())

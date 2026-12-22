@@ -19,13 +19,11 @@ struct DisplayPopoverView: View {
     @ObservedObject var settingsStore: DisplayPilotSettingsStore
     @ObservedObject var privacyGuardStore: PrivacyGuardStore
     @ObservedObject var extensionPlatformStore: ExtensionPlatformStore
-    @ObservedObject var commercialStateStore: CommercialStateStore
     let targetDisplayID: () -> UInt32?
     let onOpenDisplayArrangement: () -> Void
     let onOpenSettings: () -> Void
     let onOpenWindowSettings: () -> Void
     let onOpenExtensionSettings: () -> Void
-    let onOpenLicenseSettings: () -> Void
     let onDismiss: () -> Void
     let onQuit: () -> Void
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -40,24 +38,17 @@ struct DisplayPopoverView: View {
                     header
                     statusLine
 
-                    if !commercialStateStore.allowsProductActions {
-                        productAccessNotice
-                    }
-
                     if showsDisplayQuickActions {
                         Group {
                             displayMonitorStrip
                             selectedMonitorDetail
                         }
-                        .disabled(!commercialStateStore.allowsProductActions)
                     }
 
                     if showsQuickActionBar {
                         quickActionBar
-                            .disabled(!commercialStateStore.allowsProductActions)
                         if showsClosedLidOptions && showsAlwaysAwakeQuickAction {
                             closedLidOptionsPanel
-                                .disabled(!commercialStateStore.allowsProductActions)
                         }
                     }
 
@@ -130,7 +121,6 @@ struct DisplayPopoverView: View {
                             }
                         }
                     }
-                    .disabled(!commercialStateStore.allowsProductActions)
 
                     if !privacyGuardStore.isPresentationModeActive, showsExtensionSection {
                         AccordionSection(
@@ -194,15 +184,7 @@ struct DisplayPopoverView: View {
     }
 
     func isFeatureEnabled(_ id: DisplayPilotFeatureID) -> Bool {
-        guard commercialStateStore.allowsApplicationRuntime,
-              commercialStateStore.allowsProductActions
-        else { return false }
-        return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-            id,
-            settings: settingsStore.settings
-        ) { descriptor in
-            commercialStateStore.featureAccessState(for: descriptor).isAllowed
-        }
+        DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: settingsStore.settings)
     }
 
     func isExtensionFeatureEnabled(_ id: DisplayPilotExtensionID) -> Bool {

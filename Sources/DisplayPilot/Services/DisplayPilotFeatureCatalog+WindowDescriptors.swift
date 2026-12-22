@@ -17,8 +17,7 @@ extension DisplayPilotFeatureCatalog {
         ],
         activationTarget: .windowTabGroups,
         settingsSection: .windows,
-        dependencies: [.windowManagement],
-        minimumTier: .pro
+        dependencies: [.windowManagement]
     )
 
     static let windowFeatureDescriptors: [DisplayPilotFeatureDescriptor] = [
@@ -57,8 +56,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .windowDragSnap,
             settingsSection: .windows,
-            dependencies: [.windowManagement],
-            minimumTier: .pro
+            dependencies: [.windowManagement]
         ),
         DisplayPilotFeatureDescriptor(
             id: .windowTitleBarActions,
@@ -76,8 +74,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .windowTitleBarActions,
             settingsSection: .windows,
-            dependencies: [.windowManagement],
-            minimumTier: .pro
+            dependencies: [.windowManagement]
         ),
         DisplayPilotFeatureDescriptor(
             id: .windowShake,
@@ -95,8 +92,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .windowShake,
             settingsSection: .windows,
-            dependencies: [.windowManagement],
-            minimumTier: .pro
+            dependencies: [.windowManagement]
         )
     ]
 

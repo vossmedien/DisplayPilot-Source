@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import LicenseCore
 
 @MainActor
 final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
@@ -18,8 +17,6 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
     let repositoryProvider: ClipboardRepositoryProvider
     let permissionChecker: any PermissionChecking
     let overlayCoordinator: TransientOverlayCoordinator
-    let productAccessProvider: @MainActor (ProductCapability) -> Bool
-    let featureAccessProvider: @MainActor (DisplayPilotExtensionDescriptor) -> Bool
     let clipboardFeatureRuntimeAccessProvider: ClipboardFeatureRuntimeAccessProvider
     let registry = DisplayPilotExtensionRegistry()
     let screenCaptureService: ExtensionScreenCaptureService
@@ -49,8 +46,16 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
     var resumesAfterSessionSecurity = false
     var activatesAfterSessionSecurity = false
     var sessionSecurityGeneration: UInt64 = 0
+    var sessionSecurityActivationEpoch: UInt64 = 0
     var sessionSecurityCleanupStarted = false
     var sessionSecurityPurgeStarted = false
+    private lazy var failureToast = ScreenTextCaptureToastPanelController()
+    lazy var hotKeyFailureReporter: @MainActor (String) -> Void = { [weak self] message in
+        self?.failureToast.showFailure(
+            title: L10n.string("extension.hotkey.failed.title", "Aktion fehlgeschlagen"),
+            message: message
+        )
+    }
     var reservedShortcuts: Set<AppHotKey> = []
     var dataStore: (any ExtensionDataStoring)?
 
@@ -60,8 +65,6 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
         permissionChecker: any PermissionChecking,
         overlayCoordinator: TransientOverlayCoordinator,
         recorderProjectLibrary: RecorderProjectLibrary = RecorderProjectLibrary(),
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true },
-        featureAccessProvider: @escaping @MainActor (DisplayPilotExtensionDescriptor) -> Bool = { _ in true },
         clipboardFeatureRuntimeAccessProvider: @escaping ClipboardFeatureRuntimeAccessProvider = { _ in true },
         screenCaptureSessionSecurity: (any ExtensionScreenCaptureSessionSecuring)? = nil
     ) {
@@ -69,8 +72,6 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
         self.repositoryProvider = repositoryProvider
         self.permissionChecker = permissionChecker
         self.overlayCoordinator = overlayCoordinator
-        self.productAccessProvider = productAccessProvider
-        self.featureAccessProvider = featureAccessProvider
         self.clipboardFeatureRuntimeAccessProvider = clipboardFeatureRuntimeAccessProvider
 
         let screenCapture = ExtensionScreenCaptureService(permissionChecker: permissionChecker)
@@ -89,8 +90,7 @@ final class ExtensionPlatformStore: ObservableObject, ExtensionCommandRunning {
         screenRecorderController = ScreenRecorderWorkspaceController(
             settingsStore: settingsStore,
             selectionCoordinator: ScreenSelectionCoordinator(panelCache: selectionPanelCache),
-            projectLibrary: recorderProjectLibrary,
-            productAccessProvider: productAccessProvider
+            projectLibrary: recorderProjectLibrary
         )
         screenshotSessionController = ScreenshotClipperSessionController(
             selectionCoordinator: ScreenSelectionCoordinator(panelCache: selectionPanelCache),

@@ -190,7 +190,6 @@ struct ClipboardDeviceSyncSettingsView: View {
     private var availabilityIcon: String {
         switch syncStore.deviceSyncAvailability {
         case .checking: "hourglass"
-        case .trialOrLicenseRequired, .licenseExpiredOrRevoked: "person.badge.key"
         default: "exclamationmark.triangle"
         }
     }
@@ -198,7 +197,6 @@ struct ClipboardDeviceSyncSettingsView: View {
     private var availabilityColor: Color {
         switch syncStore.deviceSyncAvailability {
         case .checking: .secondary
-        case .trialOrLicenseRequired, .licenseExpiredOrRevoked: .orange
         default: .red
         }
     }

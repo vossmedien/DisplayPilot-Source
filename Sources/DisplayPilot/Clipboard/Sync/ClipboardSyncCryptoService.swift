@@ -111,7 +111,9 @@ actor ClipboardSyncCryptoService: ClipboardSyncCryptographic {
             else { throw ClipboardSyncError.invalidPayload }
             plaintext = legacy
         }
-        let payload = try decoder.decode(ClipboardSyncPayload.self, from: plaintext)
+        let payload: ClipboardSyncPayload
+        do { payload = try decoder.decode(ClipboardSyncPayload.self, from: plaintext) }
+        catch { throw ClipboardSyncError.invalidPayload }
         guard payload.version == ClipboardSyncPayload.currentVersion else {
             throw ClipboardSyncError.unsupportedPayloadVersion(payload.version)
         }

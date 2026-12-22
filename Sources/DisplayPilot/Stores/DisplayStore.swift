@@ -23,7 +23,6 @@ final class DisplayStore: ObservableObject {
     let displayController: DisplayControlling
     let settingsStore: DisplayPilotSettingsStore
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     private var isFeatureRuntimeSuspended = false
     var isSessionSecuritySuspended = false
     private var pendingPresetRequests: [PendingPresetRequest] = []
@@ -38,13 +37,11 @@ final class DisplayStore: ObservableObject {
     init(
         displayController: DisplayControlling = NativeDisplayClient(),
         settingsStore: DisplayPilotSettingsStore = .shared,
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.displayController = displayController
         self.settingsStore = settingsStore
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
     }
 
     func refresh() {
@@ -138,10 +135,7 @@ final class DisplayStore: ObservableObject {
     var allowsDisplayControlActions: Bool {
         guard !isSessionSecuritySuspended else { return false }
         return (!isFeatureRuntimeSuspended && featureAccessProvider(.displayControl))
-            || (
-                WorkspaceFeatureRecoveryContext.permits(.displayControl)
-                    && recoveryAccessProvider(.displayControl)
-            )
+            || WorkspaceFeatureRecoveryContext.permits(.displayControl)
     }
 
     func suspendForFeatureAccess() {

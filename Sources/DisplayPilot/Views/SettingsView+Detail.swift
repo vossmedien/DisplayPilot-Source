@@ -11,15 +11,8 @@ extension SettingsView {
                     VStack(alignment: .leading, spacing: 16) {
                         SettingsDetailHeader(section: activeSection)
                             .id(SettingsFeatureFocus.sectionTop)
-                        if activeSectionRequiresProductAccess {
-                            SettingsProductAccessNotice { navigate(to: .license) }
-                        }
                         selectedSectionContent
                             .environment(\.settingsFeatureFocus, selectedFeatureID)
-                            .disabled(
-                                (!commercialStateStore.allowsApplicationRuntime && activeSection != .license) ||
-                                    activeSectionRequiresProductAccess
-                            )
                     }
                     .featureCenterFont(.body)
                     .environment(
@@ -69,28 +62,5 @@ extension SettingsView {
                 if activeSection == .extensions { featureCenterPresentation.scrollTargetID = value }
             }
         )
-    }
-}
-
-struct SettingsProductAccessNotice: View {
-    let onOpenLicense: () -> Void
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "lock.trianglebadge.exclamationmark")
-                .foregroundStyle(.orange)
-            Text(L10n.string(
-                "commercial.productActions.disabled",
-                "Diese Einstellungen bleiben sichtbar, aber Änderungen und Produktaktionen benötigen einen aktiven Trial oder eine Lizenz."
-            ))
-            .featureCenterFont(.callout)
-            Spacer(minLength: 12)
-            Button(L10n.string("commercial.productActions.openLicense", "Lizenz öffnen")) {
-                onOpenLicense()
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .padding(12)
-        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
     }
 }

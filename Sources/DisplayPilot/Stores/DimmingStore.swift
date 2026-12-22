@@ -37,7 +37,6 @@ final class DimmingStore: ObservableObject {
     let settingsStore: DisplayPilotSettingsStore
     let hardwareStore: DisplayHardwareStore
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     var visualBrightnessByDisplayID: [UInt32: Double] = [:]
     var suppressesVisualOverlaysForUIQA = false
     var brightnessRequestIDByDisplayID: [UInt32: UUID] = [:]
@@ -56,8 +55,7 @@ final class DimmingStore: ObservableObject {
         cursorDisplayResolver: CursorDisplayResolving = CursorDisplayResolver(),
         settingsStore: DisplayPilotSettingsStore = .shared,
         hardwareStore: DisplayHardwareStore = .shared,
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.service = service
         self.displayNameStore = displayNameStore
@@ -65,7 +63,6 @@ final class DimmingStore: ObservableObject {
         self.settingsStore = settingsStore
         self.hardwareStore = hardwareStore
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
         self.followsFocusedDisplayForBrightnessKeys = settingsStore.settings.followsFocusedDisplayForBrightnessKeys
         observeNativeBrightnessChanges()
         observeNativeBrightnessWriteStatuses()
@@ -74,10 +71,7 @@ final class DimmingStore: ObservableObject {
     var hasDisplayControlAccess: Bool {
         guard !isSessionSecuritySuspended else { return false }
         return hasStandardDisplayControlAccess
-            || (
-                WorkspaceFeatureRecoveryContext.permits(.displayControl)
-                    && recoveryAccessProvider(.displayControl)
-            )
+            || WorkspaceFeatureRecoveryContext.permits(.displayControl)
     }
 
     var hasStandardDisplayControlAccess: Bool {
@@ -98,6 +92,7 @@ final class DimmingStore: ObservableObject {
             for display in displays {
                 service.applyVisualBrightness(1.0, to: display.id)
             }
+            service.restoreCursorVisibility()
             return
         }
         hardwareStore.refreshNativeBrightness(for: displays)
@@ -119,6 +114,7 @@ final class DimmingStore: ObservableObject {
         for display in displays {
             service.applyVisualBrightness(1.0, to: display.id)
         }
+        service.restoreCursorVisibility()
     }
 
     func brightness(for displayID: UInt32) -> Double {

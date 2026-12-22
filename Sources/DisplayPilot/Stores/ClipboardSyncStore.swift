@@ -57,6 +57,8 @@ final class ClipboardSyncStore: ObservableObject {
     var deviceConfigurationTask: Task<Void, Never>?
     var sensitiveUIOperationCancellations: [UUID: @Sendable () -> Void] = [:]
     var generation = 0
+    var runningSyncGeneration: Int?
+    var followUpSyncDelay: Duration?
     var deviceConfigurationRefreshGeneration = 0
     var isPrivacySuspended = false
     var resumesAfterSessionSecurity = false

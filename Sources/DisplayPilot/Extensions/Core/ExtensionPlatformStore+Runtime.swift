@@ -41,13 +41,8 @@ extension ExtensionPlatformStore {
             return
         }
         let eligibleCommands = Set<ExtensionShortcutCommand>(descriptors.flatMap { descriptor in
-            descriptor.commands.compactMap { command -> ExtensionShortcutCommand? in
-                let capability = ExtensionProductAccessPolicy.capability(
-                    extensionID: descriptor.id,
-                    commandID: command.id
-                )
-                guard productAccessProvider(capability), featureAccessProvider(descriptor) else { return nil }
-                return ExtensionShortcutCommand(
+            descriptor.commands.map { command in
+                ExtensionShortcutCommand(
                     extensionID: descriptor.id,
                     commandID: command.id
                 )
@@ -118,7 +113,11 @@ extension ExtensionPlatformStore {
         overlayCoordinator.register(.extension(.screenTextCapture)) { [weak textSessionController] in
             textSessionController?.cancel()
         }
-        overlayCoordinator.register(.extension(.screenshotClipper)) { [weak screenshotSessionController] in
+        overlayCoordinator.register(
+            .extension(.screenshotClipper),
+            present: { [weak screenshotSessionController] in screenshotSessionController?.resumeOverlay() },
+            suspend: { [weak screenshotSessionController] in screenshotSessionController?.yieldOverlay() ?? false }
+        ) { [weak screenshotSessionController] in
             screenshotSessionController?.cancel()
         }
     }

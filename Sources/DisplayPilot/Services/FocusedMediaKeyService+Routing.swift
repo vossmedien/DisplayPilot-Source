@@ -13,6 +13,14 @@ extension FocusedMediaKeyService {
         ])
         .sink { [weak self] _ in self?.scheduleRoutingRefresh() }
         .store(in: &cancellables)
+        NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.scheduleRoutingRefresh()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func scheduleRoutingRefresh() {

@@ -1,51 +1,5 @@
 import SwiftUI
 
-struct FeatureCenterAccessBanner: View {
-    let currentTier: DisplayPilotProductTier
-    let enforcesTierGates: Bool
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            Image(systemName: currentTier.systemImage)
-                .foregroundStyle(currentTier == .managedFull ? Color.green : Color.accentColor)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).featureCenterFont(.subheadline, weight: .semibold)
-                Text(detail)
-                    .featureCenterFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(11)
-        .background(.green.opacity(currentTier == .managedFull ? 0.09 : 0.05), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityIdentifier("feature-center-access-banner")
-    }
-
-    private var title: String {
-        if !enforcesTierGates {
-            return L10n.string("feature.access.fullDistribution.title", "Vollzugang aktiv")
-        }
-        if currentTier == .managedFull {
-            return L10n.string("feature.access.managedFull.title", "Vollzugang aktiv – alle Pro-Funktionen enthalten")
-        }
-        return L10n.format("feature.access.tier.title", "Zugriffsstufe: %@", currentTier.title)
-    }
-
-    private var detail: String {
-        if !enforcesTierGates {
-            return L10n.string(
-                "feature.access.fullDistribution.detail",
-                "Alle Funktionen dieser Version sind freigeschaltet. Du kannst jedes Modul einzeln aktivieren oder deaktivieren."
-            )
-        }
-        return L10n.string(
-            "feature.access.tier.detail",
-            "Deine Konfiguration bleibt bei einer Zugriffssperre erhalten und wird nach erneuter Freischaltung wieder wirksam."
-        )
-    }
-}
-
 struct FeatureCenterStatusSummary: View {
     let enabled: Int
     let disabled: Int

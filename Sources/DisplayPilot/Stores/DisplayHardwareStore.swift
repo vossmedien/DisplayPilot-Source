@@ -17,7 +17,6 @@ final class DisplayHardwareStore: ObservableObject {
     let nativeBrightnessService: NativeDisplayBrightnessControlling
     let rateLimiter: HardwareCommandRateLimiter
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     var cachedDeviceSignature: [String] = []
     var nativeBrightnessWriteTasksByDisplayID: [String: Task<Void, Never>] = [:]
     var nativeBrightnessRequestIDByDisplayID: [String: UInt64] = [:]
@@ -41,14 +40,12 @@ final class DisplayHardwareStore: ObservableObject {
         ddcService: DDCControlling = DDCInputSwitchingService(),
         nativeBrightnessService: NativeDisplayBrightnessControlling = NativeDisplayBrightnessService(),
         rateLimiter: HardwareCommandRateLimiter = .shared,
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.ddcService = ddcService
         self.nativeBrightnessService = nativeBrightnessService
         self.rateLimiter = rateLimiter
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
     }
 
     var hasDisplayControlAccess: Bool {
@@ -63,7 +60,6 @@ final class DisplayHardwareStore: ObservableObject {
             || (
                 recoveryPermit?.permits(.displayControl) == true
                     && recoveryPermit.map({ WorkspaceFeatureRecoveryPolicy.isActive($0) }) == true
-                    && recoveryAccessProvider(.displayControl)
             )
     }
 

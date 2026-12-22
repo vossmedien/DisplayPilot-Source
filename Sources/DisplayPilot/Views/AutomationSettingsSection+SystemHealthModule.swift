@@ -36,7 +36,6 @@ extension AutomationSettingsSection {
                     )
                 }
                 .buttonStyle(.bordered)
-                .disabled(!systemHealthProductGateAllowsMutation)
                 .help(L10n.string(
                     "automation.systemHealth.enableModule.help",
                     "Aktiviert das Modul bewusst. Das Bearbeiten oder Importieren einer Regel schaltet es nicht automatisch ein."
@@ -57,19 +56,8 @@ extension AutomationSettingsSection {
         )
     }
 
-    private var systemHealthProductGateAllowsMutation: Bool {
-        guard let descriptor = systemHealthDescriptor else { return false }
-        return FeatureToolboxProductGate(
-            allowsApplicationRuntime: commercialStateStore.allowsApplicationRuntime,
-            allowsProductActions: commercialStateStore.allowsProductActions,
-            accessState: commercialStateStore.featureAccessState(for: descriptor)
-        ).allowsMutations
-    }
-
     private func enableSystemHealthModule() {
-        guard let descriptor = systemHealthDescriptor,
-              systemHealthProductGateAllowsMutation
-        else { return }
+        guard let descriptor = systemHealthDescriptor else { return }
         _ = DisplayPilotFeatureCatalog.setEnabled(
             true,
             descriptor: descriptor,

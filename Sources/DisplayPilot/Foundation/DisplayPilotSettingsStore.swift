@@ -5,13 +5,9 @@ final class DisplayPilotSettingsStore: ObservableObject {
     static let shared: DisplayPilotSettingsStore = {
         let profile = DistributionProfile.current
         let secureStore = SecureSettingsStoreFactory.makeDefault(profile: profile)
-        let configuration = CommercialConfiguration.current(profile: profile)
-        let identity = InstalledReleaseIdentity.current(configuration: configuration)
-        let access = InstalledReleasePolicy.initialAccess(identity: identity, secureStore: secureStore)
         return DisplayPilotSettingsStore(
             defaults: DistributionDefaultsFactory.makeDefault(profile: profile),
             secureStore: secureStore,
-            persistentChangesAllowed: !configuration.enforcesCommerce || access.permitsRuntime,
             initializesFeatureSetup: true
         )
     }()
@@ -24,7 +20,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
     let persistenceCoordinator: any SettingsPersistenceCoordinating
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
-    private(set) var persistentChangesAllowed: Bool
     var persistedWebOSHost: String?
     var persistedWebOSClientKey: String?
     var persistedWebOSMACAddress: String?
@@ -34,7 +29,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
         localDevice: LocalDeviceIdentity = .current,
         secureStore: any SecureSettingsStoring = SecureSettingsStoreFactory.makeDefault(),
         persistenceCoordinator: (any SettingsPersistenceCoordinating)? = nil,
-        persistentChangesAllowed: Bool = true,
         initializesFeatureSetup: Bool = false
     ) {
         let resolvedLocalDevice = Self.persistedLocalDeviceIdentity(
@@ -45,7 +39,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
         self.localDevice = resolvedLocalDevice
         self.secureStore = secureStore
         self.persistenceCoordinator = persistenceCoordinator ?? SettingsPersistenceCoordinator(defaults: defaults)
-        self.persistentChangesAllowed = persistentChangesAllowed
         self.settings = Self.load(
             defaults: defaults,
             localDevice: resolvedLocalDevice,
@@ -55,7 +48,7 @@ final class DisplayPilotSettingsStore: ObservableObject {
         if initializesFeatureSetup, !Self.hasExistingFeatureSetupPreferences(defaults) {
             prepareFreshFeatureSetup()
         }
-        if persistentChangesAllowed { persist() }
+        persist()
     }
 
     private static func persistedLocalDeviceIdentity(
@@ -73,7 +66,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
     }
 
     func persist() {
-        guard persistentChangesAllowed else { return }
         do {
             // Non-secret settings are encoded without the Keychain-backed WebOS
             // values. Flush them first so a Keychain denial or prompt cannot
@@ -93,7 +85,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
     }
 
     func persistDebounced() {
-        guard persistentChangesAllowed else { return }
         // Scheduling the non-secret payload must not depend on unrelated
         // Keychain availability for the same reason as the synchronous path.
         persistenceCoordinator.schedule(settings)
@@ -108,16 +99,6 @@ final class DisplayPilotSettingsStore: ObservableObject {
 
     func flushPendingPersistence() {
         persist()
-    }
-
-    func setPersistentChangesAllowed(_ allowed: Bool) {
-        guard persistentChangesAllowed != allowed else { return }
-        persistentChangesAllowed = allowed
-        if allowed {
-            persist()
-        } else {
-            persistenceCoordinator.cancel()
-        }
     }
 
     func mutateSettings(_ update: (inout DisplayPilotSettings) -> Void) {

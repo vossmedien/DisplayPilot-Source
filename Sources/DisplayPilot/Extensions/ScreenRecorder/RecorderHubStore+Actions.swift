@@ -1,7 +1,6 @@
 import AppKit
 import CryptoKit
 import Foundation
-import LicenseCore
 import RecorderCore
 import RecorderHub
 import Security
@@ -27,7 +26,6 @@ final class RecorderHubStore: ObservableObject {
 
     let defaults: UserDefaults
     let secretStore: RecorderHubKeychainSecretStore
-    let productAccessProvider: @MainActor (ProductCapability) -> Bool
     var uploadTask: Task<Void, Never>?
     var uploadControl: TusUploadControl?
     var activeUploadAttemptID: UUID?
@@ -38,12 +36,10 @@ final class RecorderHubStore: ObservableObject {
 
     init(
         defaults: UserDefaults = .standard,
-        secretStore: RecorderHubKeychainSecretStore = RecorderHubKeychainSecretStore(),
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        secretStore: RecorderHubKeychainSecretStore = RecorderHubKeychainSecretStore()
     ) {
         self.defaults = defaults
         self.secretStore = secretStore
-        self.productAccessProvider = productAccessProvider
         endpointText = defaults.string(forKey: Self.endpointDefaultsKey) ?? ""
         deviceName = LocalDeviceIdentity.current.name
     }
@@ -178,13 +174,6 @@ final class RecorderHubStore: ObservableObject {
     }
 
     func startOrResumeUpload() async {
-        guard productAccessProvider(.uploadToHub) else {
-            uploadState = .failed(L10n.string(
-                "recorder.license.uploadBlocked",
-                "Nach Trial-Ablauf bleiben vorhandene Hub-Daten lesbar; neue Uploads benötigen eine aktive Lizenz."
-            ))
-            return
-        }
         guard let fileURL = selectedPackageURL,
               selectedPackageIsUsable,
               !uploadState.isActive

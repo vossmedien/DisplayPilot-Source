@@ -1,0 +1,22 @@
+{
+  "name": "displaypilot-video-hub",
+  "private": true,
+  "version": "0.3.0",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --recursive --if-present build",
+    "check": "pnpm --recursive --if-present check",
+    "test": "pnpm --recursive --if-present test",
+    "verify": "pnpm build && pnpm check && pnpm test",
+    "dev:api": "pnpm --filter @displaypilot/hub-api dev",
+    "dev:web": "pnpm --filter @displaypilot/hub-web dev",
+    "start:api": "pnpm --filter @displaypilot/hub-api start",
+    "docker:up": "docker compose up --build --detach --wait",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs --follow --tail=100",
+    "docker:multiarch": "docker buildx bake --file docker-bake.hcl"
+  }
+}

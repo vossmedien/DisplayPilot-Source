@@ -139,7 +139,6 @@ actor ExtensionLifecycleManager {
         case .unsupportedCommand: "unsupported-command"
         case .invalidPayload: "invalid-payload"
         case .capabilityDenied: "capability-denied"
-        case .productAccessRequired: "product-access-required"
         case .permissionMissing: "permission-missing"
         case .storageLimitExceeded: "storage-limit"
         case .invalidStorageKey: "invalid-storage-key"

@@ -62,11 +62,11 @@ enum FinderCutPasteEventPostingError: Error {
 
 struct NativeFinderCutPasteShortcutPoster: FinderCutPasteShortcutPosting {
     func postCopy() throws {
-        try post(keyCode: 8, flags: .maskCommand)
+        try post(keyCode: FinderCutPasteEventClassifier.keyC, flags: .maskCommand)
     }
 
     func postMove() throws {
-        try post(keyCode: 9, flags: [.maskCommand, .maskAlternate])
+        try post(keyCode: FinderCutPasteEventClassifier.keyV, flags: [.maskCommand, .maskAlternate])
     }
 
     func postPassthrough(keyCode: CGKeyCode, flags: CGEventFlags) throws {

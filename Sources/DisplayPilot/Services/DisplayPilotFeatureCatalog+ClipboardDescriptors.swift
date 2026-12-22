@@ -34,8 +34,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardHygiene,
@@ -83,8 +82,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .clipboardTextExpansion,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardSync,
@@ -102,8 +100,7 @@ extension DisplayPilotFeatureCatalog {
             activationTarget: .persistentOverride(defaultEnabled: true),
             operationalRequirement: .clipboardSyncProvider,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardOCR,
@@ -118,8 +115,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .clipboardOCR,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardCategorization,
@@ -134,8 +130,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .clipboardCategorization,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardSmartPaste,
@@ -152,8 +147,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .clipboardSmartPaste,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardCustomScripts,
@@ -169,8 +163,7 @@ extension DisplayPilotFeatureCatalog {
             activationTarget: .persistentOverride(defaultEnabled: true),
             operationalRequirement: .clipboardCustomScriptConsent,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardMCP,
@@ -185,8 +178,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .clipboardMCP,
             settingsSection: .clipboard,
-            dependencies: [.clipboardHistory],
-            minimumTier: .pro
+            dependencies: [.clipboardHistory]
         )
     ]
 

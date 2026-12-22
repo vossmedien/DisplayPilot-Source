@@ -2,6 +2,12 @@ import CoreGraphics
 import Foundation
 
 struct MediaKeyRoutingSnapshot: Equatable, Sendable {
+    struct LiveDisplayMatch: Equatable, Sendable {
+        let id: UInt32
+        let isBuiltIn: Bool
+        let isActive: Bool
+    }
+
     struct Display: Equatable, Sendable {
         let id: UInt32
         let bounds: CGRect
@@ -37,7 +43,46 @@ struct MediaKeyRoutingSnapshot: Equatable, Sendable {
     let generation: UInt64
     let displays: [Display]
 
-    func display(at position: CGPoint?) -> Display? {
+    func display(
+        at position: CGPoint?,
+        liveDisplays: [LiveDisplayMatch]? = nil
+    ) -> Display? {
+        if let liveDisplays {
+            guard let preferredID = CursorDisplayResolver.preferredDisplayID(
+                from: liveDisplays.map(\.id),
+                builtInDisplayIDs: Set(liveDisplays.filter(\.isBuiltIn).map(\.id)),
+                activeDisplayIDs: Set(liveDisplays.filter(\.isActive).map(\.id))
+            ), let live = liveDisplays.first(where: { $0.id == preferredID }) else {
+                return nil
+            }
+            if let existing = displays.first(where: { $0.id == preferredID }) {
+                if live.isBuiltIn && !existing.isBuiltIn || !live.isActive && existing.isActive {
+                    return Display(
+                        id: existing.id,
+                        bounds: existing.bounds,
+                        isBuiltIn: live.isBuiltIn,
+                        isActive: live.isActive,
+                        interceptsBrightness: existing.interceptsBrightness && !live.isBuiltIn,
+                        interceptsVolume: existing.interceptsVolume && !live.isBuiltIn,
+                        interceptsMute: existing.interceptsMute && !live.isBuiltIn,
+                        audioOutputUIDPrefix: existing.audioOutputUIDPrefix
+                    )
+                }
+                return existing
+            }
+            // Live CoreGraphics puts the cursor on a display absent from a stale
+            // snapshot (e.g. during display reconfiguration). Never fall back to
+            // stale cached bounds and misroute to another monitor.
+            return Display(
+                id: live.id,
+                bounds: .zero,
+                isBuiltIn: live.isBuiltIn,
+                isActive: live.isActive,
+                interceptsBrightness: false,
+                interceptsVolume: false,
+                interceptsMute: false
+            )
+        }
         guard let position else { return nil }
         let matches = displays.filter { $0.bounds.contains(position) }
         // Preserve the cursor resolver's preference for a mirrored built-in

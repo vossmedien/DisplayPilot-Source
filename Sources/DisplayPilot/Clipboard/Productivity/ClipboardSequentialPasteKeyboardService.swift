@@ -43,10 +43,15 @@ protocol ClipboardSequentialPastePosting: Sendable {
 }
 
 struct NativeClipboardSequentialPastePoster: ClipboardSequentialPastePosting {
+    static var pasteKeyCode: CGKeyCode {
+        KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "v", ansi: 9)
+    }
+
     func postPaste() throws {
+        let keyV = Self.pasteKeyCode
         guard let source = CGEventSource(stateID: .combinedSessionState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false)
+              let down = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: false)
         else { throw ClipboardSequentialPasteError.eventCreationFailed }
         for event in [down, up] {
             event.flags = .maskCommand
@@ -143,7 +148,7 @@ final class ClipboardSequentialPasteKeyboardService: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
-        guard keyCode == 9 else { return Unmanaged.passUnretained(event) }
+        guard keyCode == NativeClipboardSequentialPastePoster.pasteKeyCode else { return Unmanaged.passUnretained(event) }
         if type == .keyUp {
             return consumedKeyState.consumeKeyUp() ? nil : Unmanaged.passUnretained(event)
         }

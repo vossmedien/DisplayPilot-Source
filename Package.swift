@@ -25,7 +25,6 @@ if let appIntentsProtocolsFile = ProcessInfo.processInfo.environment[
 }
 var packageDependencies: [Package.Dependency] = [
     .package(path: "Modules/DisplayHardware"),
-    .package(path: "Modules/LicenseCore"),
     .package(path: "Modules/RecorderAI"),
     .package(path: "Modules/RecorderCapture"),
     .package(path: "Modules/RecorderCore"),
@@ -39,7 +38,6 @@ var appDependencies: [Target.Dependency] = [
     .product(name: "DisplayHardwareIPC", package: "DisplayHardware"),
     "DisplayPilotPrivateBridge",
     "DisplayPilotPowerIPC",
-    .product(name: "LicenseCore", package: "LicenseCore"),
     .product(name: "RecorderAI", package: "RecorderAI"),
     .product(name: "RecorderCapture", package: "RecorderCapture"),
     .product(name: "RecorderCore", package: "RecorderCore"),

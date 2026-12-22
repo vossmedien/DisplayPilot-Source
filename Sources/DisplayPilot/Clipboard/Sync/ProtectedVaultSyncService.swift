@@ -61,12 +61,7 @@ actor ProtectedVaultSyncService {
         }
         let batch = try await transport.pull()
         try validate(operation)
-        var appliedRemote = false
-        for pulled in batch.records {
-            if try await receive(pulled, journal: &journal, operation: operation) {
-                appliedRemote = true
-            }
-        }
+        let appliedRemote = try await receive(batch.records, journal: &journal, operation: operation)
         try await handleExternallyDeletedRecords(
             batch.externallyDeletedRecordNames,
             journal: &journal,
@@ -130,7 +125,9 @@ actor ProtectedVaultSyncService {
             for (id, digest) in digests {
                 if journal.entries[id]?.sealedDigest != digest { awaitsUnlock = true }
             }
-            for (id, entry) in journal.entries where !entry.isDeleted && digests[id] == nil {
+            let evicted = try await vault.syncEvictedIDs()
+            for (id, entry) in journal.entries
+            where !entry.isDeleted && entry.isEvicted != true && !evicted.contains(id) && digests[id] == nil {
                 awaitsUnlock = true
             }
         }
@@ -159,7 +156,8 @@ actor ProtectedVaultSyncService {
         guard let data = try await repository.syncMetadata(
             scope: transport.scope, for: ProtectedVaultSyncJournal.metadataKey
         ) else { return ProtectedVaultSyncJournal() }
-        guard data.count <= 1_024 * 1_024 else { throw ClipboardSyncError.invalidPayload }
+        // Evicted entries and tombstones stay, so the journal outgrows the record limit.
+        guard data.count <= 8 * 1_024 * 1_024 else { throw ClipboardSyncError.invalidPayload }
         return try PropertyListDecoder().decode(ProtectedVaultSyncJournal.self, from: data)
     }
 
@@ -198,8 +196,18 @@ actor ProtectedVaultSyncService {
             )
             try await saveJournal(journal)
         }
-        for (id, entry) in Array(journal.entries) where !entry.isDeleted && current[id] == nil {
+        let evicted = try await vault.syncEvictedIDs()
+        for (id, entry) in Array(journal.entries)
+        where !entry.isDeleted && entry.isEvicted != true && current[id] == nil {
             try validate(operation)
+            if evicted.contains(id) {
+                journal.entries[id]?.isEvicted = true
+                journal.entries[id]?.isPending = false
+                journal.entries[id]?.sealedDigest = nil
+                journal.entries[id]?.transportMetadata = nil
+                try await saveJournal(journal)
+                continue
+            }
             journal.entries[id] = .init(
                 version: ClipboardSyncVersion(
                     modifiedAt: Self.transportStableNow(),

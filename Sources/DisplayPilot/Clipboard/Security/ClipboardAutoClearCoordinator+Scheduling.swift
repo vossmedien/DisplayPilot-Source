@@ -5,8 +5,11 @@ import Foundation
 
 @MainActor
 extension ClipboardAutoClearCoordinator {
-    func scheduleTimedClear(for snapshot: ClipboardHygienePasteboardSnapshot) {
-        let settings = settingsStore.settings.clipboard.hygiene
+    func scheduleTimedClear(
+        for snapshot: ClipboardHygienePasteboardSnapshot,
+        hygiene: ClipboardHygieneSettings? = nil
+    ) {
+        let settings = hygiene ?? settingsStore.settings.clipboard.hygiene
         guard isRunning,
               !isSessionSecuritySuspended,
               featureRuntimeAccessProvider(.clipboardHygiene),
@@ -18,7 +21,12 @@ extension ClipboardAutoClearCoordinator {
         let delay = containsSecret
             ? settings.sensitiveContentDelaySeconds
             : settings.autoClearDelaySeconds
-        scheduleClearAttempt(for: snapshot, delay: delay, reason: "configured delay")
+        let observedAt = pendingTimedClear.flatMap {
+            $0.identity == snapshot.identity ? $0.observedAt : nil
+        } ?? now()
+        pendingTimedClear = (snapshot.identity, observedAt)
+        let remaining = max(delay - now().timeIntervalSince(observedAt), 0)
+        scheduleClearAttempt(for: snapshot, delay: remaining, reason: "configured delay")
     }
 
     func scheduleAutomaticURLClean(
@@ -122,6 +130,7 @@ extension ClipboardAutoClearCoordinator {
             return .stale
         }
 
+        pendingTimedClear = nil
         lastObservedIdentity = pasteboard.snapshot().identity
         DisplayPilotLog.clipboard.info("System pasteboard auto-cleared for \(reason, privacy: .public)")
         return decision

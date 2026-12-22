@@ -2,6 +2,17 @@ import Foundation
 
 @MainActor
 extension RecorderWorkspaceStore {
+    func reconcileSelectedSourceWithMode() {
+        guard !sessionState.isCapturing,
+              selectedSource?.mode != sourceMode
+        else { return }
+        selectedSource = nil
+        selectedContentFilter = nil
+        sessionState = .idle
+        errorMessage = nil
+        statusMessage = nil
+    }
+
     func pauseOrResume() async {
         guard lifecycleOperation == nil, let activeSession else { return }
         let operation: RecorderLifecycleOperation

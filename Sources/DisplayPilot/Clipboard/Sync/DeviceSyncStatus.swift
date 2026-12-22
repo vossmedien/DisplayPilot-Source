@@ -5,8 +5,7 @@ enum DeviceSyncAvailability: Equatable, Sendable {
     case ready
     case relayNotConfigured
     case invalidEndpoint
-    case trialOrLicenseRequired
-    case licenseExpiredOrRevoked
+    case relayTokenRejected
     case relayUnavailable
     case serverMaintenance
     case incompatibleResponse
@@ -14,12 +13,7 @@ enum DeviceSyncAvailability: Equatable, Sendable {
     var allowsGroupCreation: Bool { self == .ready }
 
     var allowsPairing: Bool {
-        switch self {
-        case .ready, .trialOrLicenseRequired, .licenseExpiredOrRevoked:
-            true
-        default:
-            false
-        }
+        self == .ready
     }
 
     var guidance: String? {
@@ -38,16 +32,8 @@ enum DeviceSyncAvailability: Equatable, Sendable {
                 "clipboard.sync.device.availability.invalidEndpoint",
                 "Der konfigurierte Geräte-Sync-Endpoint ist ungültig. Prüfe die Build-Konfiguration."
             )
-        case .trialOrLicenseRequired:
-            L10n.string(
-                "clipboard.sync.device.availability.licenseRequired",
-                "Zum Erstellen einer Gruppe muss zuerst der enthaltene Testzeitraum oder deine DisplayPilot-Lizenz aktiviert werden. Eine separate Sync-Lizenz ist nicht erforderlich."
-            )
-        case .licenseExpiredOrRevoked:
-            L10n.string(
-                "clipboard.sync.device.availability.licenseInactive",
-                "Dein Testzeitraum oder deine DisplayPilot-Lizenz ist nicht mehr aktiv. Aktiviere DisplayPilot erneut; eine separate Sync-Lizenz ist nicht erforderlich."
-            )
+        case .relayTokenRejected:
+            DeviceSyncError.relayTokenRejected.errorDescription
         case .relayUnavailable:
             L10n.string(
                 "clipboard.sync.device.availability.unavailable",
@@ -71,8 +57,7 @@ enum DeviceSyncError: LocalizedError, Equatable {
     case notConfigured
     case relayNotConfigured
     case invalidEndpoint
-    case trialOrLicenseRequired
-    case licenseExpiredOrRevoked
+    case relayTokenRejected
     case invalidPairingCode
     case invalidRecoveryCode
     case pairingExpired
@@ -93,10 +78,11 @@ enum DeviceSyncError: LocalizedError, Equatable {
             L10n.string("clipboard.sync.device.error.relayNotConfigured", "In diesem Build fehlt der Geräte-Sync-Endpoint.")
         case .invalidEndpoint:
             L10n.string("clipboard.sync.device.error.invalidEndpoint", "Der Geräte-Sync-Endpoint ist ungültig konfiguriert.")
-        case .trialOrLicenseRequired:
-            L10n.string("clipboard.sync.device.error.licenseRequired", "Aktiviere zuerst den Testzeitraum oder deine DisplayPilot-Lizenz.")
-        case .licenseExpiredOrRevoked:
-            L10n.string("clipboard.sync.device.error.licenseInactive", "Deine DisplayPilot-Lizenz oder dein Testzeitraum ist abgelaufen oder wurde widerrufen.")
+        case .relayTokenRejected:
+            L10n.string(
+                "clipboard.sync.device.error.relayToken",
+                "Der Sync-Server lehnt diesen Build ab: Das Relay-Token fehlt oder ist falsch. Prüfe die Build-Konfiguration."
+            )
         case .invalidPairingCode: L10n.string("clipboard.sync.device.error.invalidCode", "Der Verbindungscode ist ungültig.")
         case .invalidRecoveryCode: L10n.string("clipboard.sync.device.error.invalidRecovery", "Der Wiederherstellungscode ist ungültig oder veraltet.")
         case .pairingExpired: L10n.string("clipboard.sync.device.error.expired", "Der Verbindungscode ist abgelaufen.")

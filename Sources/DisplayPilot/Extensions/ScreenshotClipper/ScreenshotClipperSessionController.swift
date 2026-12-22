@@ -25,22 +25,29 @@ protocol ScreenshotClipperSessionControlling: AnyObject, Sendable {
     func captureScreenshot() async throws -> ScreenshotClipperSessionResult
     func captureScreenshot(request: ScreenshotClipperCaptureRequest) async throws -> ScreenshotClipperSessionResult
     func cancel()
+    /// Shows the editor again after its result could not be delivered; nil
+    /// when there is nothing left to show.
+    func reopenEditor(errorMessage: String) async throws -> ScreenshotEditorOutcome?
+    func finishDelivery()
 }
 
 extension ScreenshotClipperSessionControlling {
     func captureScreenshot(request _: ScreenshotClipperCaptureRequest) async throws -> ScreenshotClipperSessionResult {
         try await captureScreenshot()
     }
+
+    func reopenEditor(errorMessage _: String) async throws -> ScreenshotEditorOutcome? { nil }
+    func finishDelivery() {}
 }
 
 @MainActor
 final class ScreenshotClipperSessionController: ScreenshotClipperSessionControlling {
     private let selectionCoordinator: ScreenSelectionCoordinator
     private let screenCapture: any ExtensionScreenCapturing
-    private let contentPicker: RecorderContentPicker
-    private let editorController: ScreenshotEditorPanelController
+    let contentPicker: RecorderContentPicker
+    let editorController: ScreenshotEditorPanelController
     private let scrollingCapture: ScrollingScreenshotCaptureService
-    private var captureGeneration: UInt64 = 0
+    private(set) var captureGeneration: UInt64 = 0
     var preparedTargetApplication: NSRunningApplication?
     var preparedTargetIsAuthoritative = false
 
@@ -176,16 +183,20 @@ final class ScreenshotClipperSessionController: ScreenshotClipperSessionControll
     }
 
     func cancel() {
+        cancelCapture()
+        ImageReferenceCoordinator.shared.closeAll()
+        ImageActionsCoordinator.shared.cancel()
+    }
+
+    func cancelCapture() {
         captureGeneration &+= 1
         selectionCoordinator.cancel()
         contentPicker.cancel()
         scrollingCapture.cancel()
         editorController.cancel()
-        ImageReferenceCoordinator.shared.closeAll()
-        ImageActionsCoordinator.shared.cancel()
     }
 
-    private func requireCurrentCapture(_ generation: UInt64) throws {
+    func requireCurrentCapture(_ generation: UInt64) throws {
         try Task.checkCancellation()
         guard generation == captureGeneration else { throw ScreenSelectionError.cancelled }
     }
@@ -197,42 +208,5 @@ final class ScreenshotClipperSessionController: ScreenshotClipperSessionControll
         return try await editorController.present(image: image, startsEditing: true)
     }
 
-    private func chooseMode() throws -> ScreenshotCaptureMode {
-        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
-        picker.addItems(withTitles: ScreenshotCaptureMode.allCases.map(\.title))
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = L10n.string("screenshot.capture.choose.title", "Screenshot aufnehmen")
-        alert.informativeText = L10n.string(
-            "screenshot.capture.choose.detail",
-            "Wähle die Quelle. Vor Clipboard oder Datei erscheint immer eine lokale Vorschau."
-        )
-        alert.accessoryView = picker
-        alert.addButton(withTitle: L10n.string("common.continue", "Fortfahren"))
-        alert.addButton(withTitle: L10n.string("common.cancel", "Abbrechen"))
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn,
-              ScreenshotCaptureMode.allCases.indices.contains(picker.indexOfSelectedItem)
-        else { throw ScreenSelectionError.cancelled }
-        return ScreenshotCaptureMode.allCases[picker.indexOfSelectedItem]
-    }
 
-    private func capture(_ selection: RecorderContentSelection) async throws -> CGImage {
-        let configuration = SCStreamConfiguration()
-        let rect = selection.filter.contentRect
-        let scale = max(CGFloat(selection.filter.pointPixelScale), 1)
-        let width = max(Int((rect.width * scale).rounded()), 1)
-        let height = max(Int((rect.height * scale).rounded()), 1)
-        guard width <= ScreenshotEditorRenderer.maximumOutputPixels / height else {
-            throw ScreenshotEditorRendererError.outputTooLarge
-        }
-        configuration.width = width
-        configuration.height = height
-        configuration.showsCursor = false
-        configuration.capturesAudio = false
-        return try await SCScreenshotManager.captureImage(
-            contentFilter: selection.filter,
-            configuration: configuration
-        )
-    }
 }

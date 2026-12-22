@@ -9,6 +9,26 @@ actor CloudKitClipboardSyncService: ClipboardCloudSyncing {
     static let zoneName = "DisplayPilotClipboardZone"
     static let protectedVaultZoneName = "DisplayPilotProtectedVaultZone"
 
+    static let defaultAssetDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("DisplayPilot-Clipboard-CloudKit", isDirectory: true)
+
+    private static let launchAssetPurge: Void = {
+        // Listed before this run writes its first asset, so only leftovers are named.
+        let leftovers = storedAssets(in: defaultAssetDirectory)
+        guard !leftovers.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for file in leftovers { try? FileManager.default.removeItem(at: file) }
+        }
+    }()
+
+    /// Removes upload assets a previous run left behind. Runs once per process.
+    static func purgeLeftoverAssetsOnce() { _ = launchAssetPurge }
+
+    static func storedAssets(in directory: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "asset" }
+    }
+
     private let container: CKContainer
     private let database: CKDatabase
     private let zoneID: CKRecordZone.ID
@@ -26,8 +46,7 @@ actor CloudKitClipboardSyncService: ClipboardCloudSyncing {
         containerIdentifier: String = defaultContainerIdentifier,
         zoneName: String = zoneName,
         scope: ClipboardSyncScope = .iCloudPrivate,
-        assetDirectory: URL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("DisplayPilot-Clipboard-CloudKit", isDirectory: true),
+        assetDirectory: URL = defaultAssetDirectory,
         stateReader: @escaping StateReader = { nil },
         stateWriter: @escaping StateWriter = { _ in }
     ) {
@@ -94,27 +113,40 @@ actor CloudKitClipboardSyncService: ClipboardCloudSyncing {
         try await prepare(operationEpoch: operationEpoch)
         try validateOperation(operationEpoch)
         guard let engine, let delegate else { throw ClipboardCloudSyncError.zoneUnavailable }
+        await delegate.beginOperation()
         await delegate.stage(uploads)
         try validateOperation(operationEpoch)
         let recordIDs = uploads.map {
             CKRecord.ID(recordName: $0.record.recordName, zoneID: zoneID)
         }
         engine.state.add(pendingRecordZoneChanges: recordIDs.map(CKSyncEngine.PendingRecordZoneChange.saveRecord))
+        var sendFailure: ClipboardCloudSyncError?
         do {
             try await engine.sendChanges(.init(scope: .recordIDs(recordIDs)))
-            try validateOperation(operationEpoch)
-            try await throwFirstDelegateError(operationEpoch: operationEpoch)
-            try validateOperation(operationEpoch)
-            let results = await delegate.drainPushResults()
-            try validateOperation(operationEpoch)
+        } catch {
+            sendFailure = ClipboardCloudErrorClassifier.classify(error)
+        }
+        try validateOperation(operationEpoch)
+        // Per-record errors are more specific than the engine's aggregate error,
+        // and only a conflict leads to the store's retry.
+        let recordErrors = await delegate.drainErrors()
+        let failure: ClipboardCloudSyncError? = recordErrors.contains(.serverRecordChanged)
+            ? .serverRecordChanged
+            : recordErrors.first ?? sendFailure
+        let results = await delegate.drainPushResults()
+        try validateOperation(operationEpoch)
+        if let failure {
+            DisplayPilotLog.clipboard.error("CloudKit operation failed: \(String(describing: failure), privacy: .public)")
+            guard !results.isEmpty else { throw failure }
+            throw ClipboardSyncPartialPushError(results: results, cause: failure)
+        }
+        do {
             try await delegate.persistAcknowledgedState()
-            try validateOperation(operationEpoch)
-            return results
-        } catch let error as ClipboardCloudSyncError {
-            throw error
         } catch {
             throw ClipboardCloudErrorClassifier.classify(error)
         }
+        try validateOperation(operationEpoch)
+        return results
     }
 
     func pull() async throws -> ClipboardCloudPullBatch {
@@ -122,15 +154,20 @@ actor CloudKitClipboardSyncService: ClipboardCloudSyncing {
         try await prepare(operationEpoch: operationEpoch)
         try validateOperation(operationEpoch)
         guard let engine, let delegate else { throw ClipboardCloudSyncError.zoneUnavailable }
+        await delegate.beginOperation()
         do {
             try await engine.fetchChanges(.init(scope: .zoneIDs([zoneID])))
             try validateOperation(operationEpoch)
             try await throwFirstDelegateError(operationEpoch: operationEpoch)
+            // Also covers a loss during an earlier push.
+            guard await !delegate.lostFetchedRecords else { throw ClipboardCloudSyncError.partialFailure }
             try validateOperation(operationEpoch)
-            let batch = await delegate.drainPullBatch()
+            let batch = await delegate.pendingPullBatch()
             try validateOperation(operationEpoch)
             return batch
         } catch let error as ClipboardCloudSyncError {
+            // A new engine refetches from the last saved state.
+            if await delegate.lostFetchedRecords { await resetAfterFailure() }
             throw error
         } catch {
             throw ClipboardCloudErrorClassifier.classify(error)
@@ -148,7 +185,7 @@ actor CloudKitClipboardSyncService: ClipboardCloudSyncing {
 
     func acknowledgePull() async throws {
         let epoch = try beginOperation()
-        try await delegate?.persistAcknowledgedState()
+        try await delegate?.acknowledgePull()
         try validateOperation(epoch)
     }
 

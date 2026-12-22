@@ -25,10 +25,9 @@ extension RecorderHubView {
     }
 
     var privacyCard: some View {
-        RecorderHubCard(title: L10n.string("recorder.hub.boundary", "Klare Daten- und Lizenzgrenze"), icon: "hand.raised") {
+        RecorderHubCard(title: L10n.string("recorder.hub.boundary", "Klare Datengrenze"), icon: "hand.raised") {
             Label(L10n.string("recorder.hub.boundary.media", "Videos und Transkripte liegen ausschließlich im selbst gehosteten Hub."), systemImage: "externaldrive")
             Label(L10n.string("recorder.hub.boundary.ai", "Der Hub führt weder AI-Transkription noch Video-Rendering aus."), systemImage: "brain.head.profile")
-            Label(L10n.string("recorder.hub.boundary.license", "Der Commercial Service erhält nur Kauf-, Lizenz-, Geräte-, Hub-Aktivierungs- und Update-Metadaten."), systemImage: "checkmark.shield")
             Label(L10n.string("recorder.hub.boundary.project", "Rohspuren und .displaypilotproject-Bundles werden nicht hochgeladen."), systemImage: "nosign")
         }
     }

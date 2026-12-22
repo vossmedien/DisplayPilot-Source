@@ -16,7 +16,6 @@ struct AutomationSettingsSection: View {
     @ObservedObject var clipboardURLCleanCoordinator: ClipboardURLCleanCoordinator
     @ObservedObject var settingsStore: DisplayPilotSettingsStore
     @ObservedObject var systemHealthStore: SystemHealthStore
-    @ObservedObject var commercialStateStore: CommercialStateStore
     @State var showsAdvancedModeWarning = false
     let panelService = AutomationRulePanelService()
 

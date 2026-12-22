@@ -19,12 +19,6 @@ struct WindowDragSnapDeliveryMetrics: Equatable, Sendable {
     let maximumQueueDepth: Int
 }
 
-struct WindowDragSnapInputSnapshot: Equatable, Sendable {
-    let isPointerGestureActive: Bool
-    let flagsRawValue: UInt64
-    let location: CGPoint?
-}
-
 /// Bounds main-actor work under high-polling-rate mice. Consecutive drag
 /// samples collapse to the newest location, while down/up and modifier
 /// boundaries remain in order. Shake recognition retains every raw sample.
@@ -165,7 +159,12 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
         }
     }
 
-    func prepare(_ event: CGEvent, type: CGEventType, timestamp: TimeInterval = 0) -> CGPoint {
+    func prepare(
+        _ event: CGEvent,
+        type: CGEventType,
+        timestamp: TimeInterval = 0,
+        allowsCursorWarp: Bool = true
+    ) -> CGPoint {
         lock.withLock {
             let appKitLocation = WindowDragSnapCoordinateMapper.appKitPoint(
                 fromQuartz: event.location,
@@ -183,7 +182,7 @@ final class WindowDragSnapEventTapState: @unchecked Sendable {
                 guard mouseDownTime != nil else { return appKitLocation }
                 latestFlagsRawValue = event.flags.rawValue
                 latestLocation = appKitLocation
-                if type == .leftMouseDragged,
+                if type == .leftMouseDragged, allowsCursorWarp,
                    let clampedLocation = lockedDisplayLocation(for: appKitLocation, flags: event.flags),
                    clampedLocation != appKitLocation {
                     let quartzLocation = WindowDragSnapCoordinateMapper.quartzPoint(

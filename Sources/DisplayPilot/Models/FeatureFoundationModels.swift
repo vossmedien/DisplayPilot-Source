@@ -58,53 +58,6 @@ extension DisplayPilotFeatureID {
     }
 }
 
-enum DisplayPilotProductTier: Int, CaseIterable, Codable, Comparable, Sendable {
-    case free = 0
-    case pro = 1
-    case managedFull = 2
-
-    static func < (lhs: DisplayPilotProductTier, rhs: DisplayPilotProductTier) -> Bool {
-        lhs.rawValue < rhs.rawValue
-    }
-
-    var title: String {
-        switch self {
-        case .free: "Free"
-        case .pro: "Pro"
-        case .managedFull: L10n.string("feature.tier.managedFull", "Vollzugang")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .free: "checkmark.seal"
-        case .pro: "sparkles"
-        case .managedFull: "checkmark.seal.fill"
-        }
-    }
-}
-
-enum DisplayPilotFeatureAccessState: Equatable, Sendable {
-    case included
-    case requiresTier(DisplayPilotProductTier)
-
-    var isAllowed: Bool {
-        if case .included = self { return true }
-        return false
-    }
-}
-
-enum DisplayPilotFeatureAccessPolicy {
-    static func state(
-        for descriptor: DisplayPilotFeatureDescriptor,
-        currentTier: DisplayPilotProductTier,
-        enforcesTierGates: Bool
-    ) -> DisplayPilotFeatureAccessState {
-        guard enforcesTierGates, currentTier < descriptor.minimumTier else { return .included }
-        return .requiresTier(descriptor.minimumTier)
-    }
-}
-
 enum DisplayPilotFeatureCategory: String, CaseIterable, Codable, Identifiable, Sendable {
     case displays
     case productivity

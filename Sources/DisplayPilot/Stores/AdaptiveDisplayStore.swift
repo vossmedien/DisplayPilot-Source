@@ -80,7 +80,7 @@ final class AdaptiveDisplayStore: ObservableObject {
         let selected = min(max(brightness, 0), 1)
         learnManualCorrectionIfEnabled(selected, for: display)
         dimmingStore.setBrightness(selected, for: display.id)
-        if display.isBuiltIn, settings.isEnabled {
+        if display.isBuiltIn, settings.isEnabled, allowsBuiltInBrightnessSync {
             applyNow(reason: .manualCorrection)
         }
     }

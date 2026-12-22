@@ -5,7 +5,6 @@ extension ExtensionSettingsSection {
     func extensionCard(_ descriptor: DisplayPilotExtensionDescriptor) -> some View {
         let state = settingsStore.settings.extensions.state(for: descriptor.id)
         let feature = DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-        let productGate = toolboxProductGate(for: feature)
         let runtimeState = extensionRuntimeState(for: feature)
         let expanded = expansionBinding(for: feature.id)
         VStack(alignment: .leading, spacing: 10) {
@@ -14,7 +13,6 @@ extension ExtensionSettingsSection {
                 runtime: runtimeState,
                 isEnabled: enabledBinding(descriptor: descriptor),
                 isExpanded: expanded,
-                canToggle: productGate.allowsMutations,
                 onConfigure: { expanded.wrappedValue = true }
             )
             FeatureAvailabilityNotice(
@@ -22,8 +20,7 @@ extension ExtensionSettingsSection {
                 runtime: runtimeState,
                 settings: settingsStore.settings,
                 permissions: permissionStates,
-                issue: runtimeObservations[feature.id]?.issue ?? extensionIssue(for: descriptor.id),
-                allowsMutations: productGate.allowsMutations
+                issue: runtimeObservations[feature.id]?.issue ?? extensionIssue(for: descriptor.id)
             )
             if expanded.wrappedValue {
                 FeatureEnergyBadge(profile: feature.energyProfile)
@@ -44,7 +41,7 @@ extension ExtensionSettingsSection {
                             Task { await store.reconcile() }
                         }
                     )
-                    commandRows(descriptor: descriptor, state: state, productGate: productGate)
+                    commandRows(descriptor: descriptor, state: state)
                     if descriptor.id == .colorSampler {
                         ColorSamplerSettingsView(store: store, state: state)
                         ColorToolsSettingsView(store: store)
@@ -65,7 +62,6 @@ extension ExtensionSettingsSection {
                         ScreenRecorderSettingsView(store: store)
                     }
                 }
-                .disabled(!productGate.allowsMutations)
                 let actionLayout = featureCenterTextSize.usesStackedControls
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                     : AnyLayout(HStackLayout())
@@ -80,9 +76,7 @@ extension ExtensionSettingsSection {
                     if !featureCenterTextSize.usesStackedControls { Spacer() }
                     if descriptor.capabilities.contains(.encryptedPersistence) {
                         Button(role: .destructive) {
-                            guard toolboxProductGate(for: feature).allowsMutations else { return }
                             Task {
-                                guard toolboxProductGate(for: feature).allowsMutations else { return }
                                 await store.resetData(extensionID: descriptor.id)
                             }
                         } label: {
@@ -90,7 +84,6 @@ extension ExtensionSettingsSection {
                         }
                         .buttonStyle(.borderless)
                         .controlSize(featureCenterTextSize.usesStackedControls ? .regular : .small)
-                        .disabled(!productGate.allowsMutations)
                     }
                 }
             }

@@ -1,33 +1,26 @@
 import Foundation
 
 actor DeviceSyncManager {
-    typealias EntitlementProvider = @Sendable () async -> String?
-
     let api: DeviceSyncRelayAPIClient?
     let configurationError: DeviceSyncError?
-    let allowsDevelopmentBootstrap: Bool
     let credentials: DeviceSyncCredentialStore
     let keyStore: any ClipboardKeyStoring
-    let entitlementProvider: EntitlementProvider
+    let relayToken: String?
     nonisolated let mutationGate = DeviceSyncMutationGate()
 
     init(
         baseURL: URL?,
         allowsLocalHTTP: Bool,
-        allowsDevelopmentAccess: Bool = false,
+        relayToken: String? = nil,
         keyStore: any ClipboardKeyStoring = KeychainClipboardKeyStore(),
-        entitlementProvider: @escaping EntitlementProvider = { nil },
-        session: URLSession? = nil,
-        commercialAccessRevocationHandler: @escaping
-            DeviceSyncRelayAPIClient.CommercialAccessRevocationHandler = {}
+        session: URLSession? = nil
     ) {
         if let baseURL {
             do {
                 api = try DeviceSyncRelayAPIClient(
                     baseURL: baseURL,
                     allowsLocalHTTP: allowsLocalHTTP,
-                    session: session,
-                    commercialAccessRevocationHandler: commercialAccessRevocationHandler
+                    session: session
                 )
                 configurationError = nil
             } catch {
@@ -38,10 +31,9 @@ actor DeviceSyncManager {
             api = nil
             configurationError = .relayNotConfigured
         }
-        allowsDevelopmentBootstrap = allowsDevelopmentAccess && Self.isLoopbackHTTP(baseURL)
         credentials = DeviceSyncCredentialStore(keyStore: keyStore)
         self.keyStore = keyStore
-        self.entitlementProvider = entitlementProvider
+        self.relayToken = relayToken
     }
 
     func localState() async throws -> DeviceSyncLocalState? {
@@ -53,7 +45,7 @@ actor DeviceSyncManager {
         guard let api else { return .relayNotConfigured }
         do {
             try await api.checkHealth()
-            let authorization = try await bootstrapAuthorization()
+            let authorization = bootstrapAuthorization()
             try await api.checkBootstrapAuthorization(authorization)
             return .ready
         } catch let error as DeviceSyncError {
@@ -67,7 +59,7 @@ actor DeviceSyncManager {
         let mutation = try mutationGate.capture()
         let api = try requiredAPI()
         try await api.checkHealth()
-        let bootstrapAuthorization = try await bootstrapAuthorization()
+        let bootstrapAuthorization = bootstrapAuthorization()
         let identity = try await credentials.identity()
         try mutationGate.validate(mutation)
         let (state, bundle) = try await credentials.makeNewGroup {
@@ -124,7 +116,7 @@ actor DeviceSyncManager {
         let mutation = try mutationGate.capture()
         let api = try requiredAPI()
         try await api.checkHealth()
-        let bootstrapAuthorization = try await bootstrapAuthorization()
+        let bootstrapAuthorization = bootstrapAuthorization()
         let bundle = try await credentials.decodeRecoveryCode(recoveryCode)
         let identity = try await credentials.identity()
         let state = DeviceSyncLocalState(

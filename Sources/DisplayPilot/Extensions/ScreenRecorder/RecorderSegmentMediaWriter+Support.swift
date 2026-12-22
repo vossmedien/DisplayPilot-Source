@@ -30,6 +30,48 @@ extension RecorderSegmentMediaWriter {
     }
 }
 
+extension RecorderSegmentMediaWriter {
+    /// Starts the encoders ahead of the first sample so that a handover between
+    /// segments does not have to wait for them.
+    func prepare() throws {
+        for sink in sinks.values where sink.writer.status == .unknown {
+            guard sink.writer.startWriting() else {
+                throw RecorderSegmentWriterError.couldNotStart(sink.role.rawValue)
+            }
+        }
+    }
+
+    func startAll(at timestamp: CMTime) throws {
+        try prepare()
+        for sink in sinks.values {
+            sink.writer.startSession(atSourceTime: timestamp)
+        }
+    }
+
+    /// ScreenCaptureKit sends no frames while the picture is unchanged, so the
+    /// last frame has to be repeated up to the requested end.
+    func extend(to endTime: CMTime) throws {
+        guard let sessionStartTime, endTime > sessionStartTime else { return }
+        let frameDuration = CMTime(value: 1, timescale: 30)
+        if let screen = sinks[.screen], let lastScreenSample {
+            let tailTime = endTime - frameDuration
+            if tailTime > lastScreenSample.presentationTimestamp,
+               screen.input.isReadyForMoreMediaData {
+                let tail = try CaptureClockNormalizer.alignPresentationTime(
+                    lastScreenSample.sampleBuffer,
+                    to: tailTime
+                )
+                guard screen.input.append(tail) else {
+                    throw RecorderSegmentWriterError.appendFailed(screen.role.rawValue)
+                }
+            }
+        }
+        for sink in sinks.values where sink.writer.status == .writing {
+            sink.writer.endSession(atSourceTime: endTime)
+        }
+    }
+}
+
 enum RecorderAudioMeter {
     static func normalizedLevel(_ sampleBuffer: CMSampleBuffer) -> Double {
         guard let description = CMSampleBufferGetFormatDescription(sampleBuffer),

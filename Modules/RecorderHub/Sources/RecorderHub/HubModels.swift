@@ -50,16 +50,6 @@ public struct HubReadiness: Codable, Equatable, Sendable {
     public let mediaStorage: HubStorageHealth
 }
 
-public struct HubActivationStatus: Codable, Equatable, Sendable {
-    public let activated: Bool
-    public let receiptID: UUID?
-    public let status: String
-    public let purchasedAt: Date?
-    public let updateEligibleUntil: Date?
-    public let issuedAt: Date?
-    public let deactivatedAt: Date?
-}
-
 public struct HubDevice: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let deviceIdentifier: UUID

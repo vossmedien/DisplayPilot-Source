@@ -4,15 +4,7 @@ import Foundation
 @MainActor
 extension AppDelegate {
     func isFeatureEnabled(_ id: DisplayPilotFeatureID) -> Bool {
-        guard container.commercialStateStore.allowsApplicationRuntime,
-              container.commercialStateStore.allowsProductActions
-        else { return false }
-        return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-            id,
-            settings: container.settingsStore.settings
-        ) { [container] descriptor in
-            container.commercialStateStore.featureAccessState(for: descriptor).isAllowed
-        }
+        DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: container.settingsStore.settings)
     }
 
     func isCoreFeatureEnabled(_ id: DisplayPilotFeatureID) -> Bool {
@@ -21,15 +13,7 @@ extension AppDelegate {
     }
 
     func canMutateFeatureConfiguration(_ id: DisplayPilotFeatureID) -> Bool {
-        guard container.commercialStateStore.allowsApplicationRuntime,
-              container.commercialStateStore.allowsProductActions
-        else { return false }
-        return DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(
-            id,
-            settings: container.settingsStore.settings
-        ) { [container] descriptor in
-            container.commercialStateStore.featureAccessState(for: descriptor).isAllowed
-        }
+        DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(id, settings: container.settingsStore.settings)
     }
 
     func observeFeatureRuntimeChanges() {
@@ -54,13 +38,11 @@ extension AppDelegate {
         ProjectAssetPanelCoordinator.shared.revalidateAccess()
         ProjectWorkflowCoordinator.shared.revalidateAccess()
         guard sessionSecurityCoordinator?.requireSensitiveAction() == true else { return }
-        let canRunFeatures = container.commercialStateStore.allowsApplicationRuntime
-            && container.commercialStateStore.allowsProductActions
         let selection = CoreFeatureRuntimeSelection(settings: container.settingsStore.settings)
         container.windowSwitcherStore.refreshFeatureAccess()
         AppVolumeStore.shared?.featureAvailabilityDidChange()
         func shouldRun(_ id: DisplayPilotFeatureID, configured: Bool) -> Bool {
-            canRunFeatures && configured && isCoreFeatureEnabled(id)
+            configured && isCoreFeatureEnabled(id)
         }
         reconcileInputSwitchRuntime(selection: selection, shouldRun: shouldRun)
         if container.workspaceAutopilotStore.isRunning,

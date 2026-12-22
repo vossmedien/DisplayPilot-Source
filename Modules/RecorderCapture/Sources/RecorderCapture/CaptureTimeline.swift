@@ -240,6 +240,44 @@ public actor CaptureTimelineMapper {
         return closed
     }
 
+    /// Closes the running segment and opens the next one without leaving the
+    /// recording state, so capture sources can stay live. The boundary is
+    /// floored to a whole millisecond of the segment so that the finalized
+    /// asset, recovery manifest and project timeline meet without a gap.
+    public func rollover(
+        to id: UUID,
+        at timestamp: CaptureMonotonicTimestamp
+    ) throws -> (closed: CaptureTimelineSegment, opened: CaptureTimelineSegment) {
+        guard state == .recording, let currentSegmentIndex else {
+            throw CaptureTimelineError.invalidTransition(from: state, operation: "rollover")
+        }
+        var closed = segments[currentSegmentIndex]
+        let elapsed = timestamp.nanoseconds - closed.sourceStartNanoseconds
+        let duration = elapsed - elapsed % 1_000_000
+        guard duration > 0 else {
+            throw CaptureTimelineError.nonMonotonicBoundary(
+                previous: closed.sourceStartNanoseconds,
+                candidate: timestamp.nanoseconds
+            )
+        }
+        let boundary = closed.sourceStartNanoseconds + duration
+        let (projectEnd, overflow) = closed.projectStartNanoseconds.addingReportingOverflow(duration)
+        guard !overflow else { throw CaptureTimelineError.arithmeticOverflow }
+        closed.sourceEndNanoseconds = boundary
+        closed.projectEndNanoseconds = projectEnd
+        segments[currentSegmentIndex] = closed
+        let opened = CaptureTimelineSegment(
+            id: id,
+            index: segments.count,
+            sourceStartNanoseconds: boundary,
+            projectStartNanoseconds: projectEnd
+        )
+        segments.append(opened)
+        self.currentSegmentIndex = segments.indices.last
+        lastBoundaryNanoseconds = boundary
+        return (closed, opened)
+    }
+
     public func currentState() -> CaptureTimelineState { state }
 
     public func snapshot() -> [CaptureTimelineSegment] { segments }

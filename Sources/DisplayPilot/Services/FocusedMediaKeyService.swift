@@ -16,6 +16,7 @@ final class FocusedMediaKeyService {
     let volumeFeatureAccessProvider: @MainActor () -> Bool
     nonisolated let routingState = MediaKeyRoutingState()
     nonisolated let cursorLocation: @Sendable () -> CGPoint?
+    nonisolated let liveDisplaysAtPoint: @Sendable (CGPoint) -> [MediaKeyRoutingSnapshot.LiveDisplayMatch]?
     nonisolated let activeAudioOutputUID: @Sendable () -> String?
     let displayGeometry: @MainActor (UInt32) -> (bounds: CGRect, isActive: Bool)
     var eventTap: InputEventTapWorker?
@@ -32,10 +33,9 @@ final class FocusedMediaKeyService {
         brightnessFeatureAccessProvider: @escaping @MainActor () -> Bool = { true },
         volumeFeatureAccessProvider: @escaping @MainActor () -> Bool = { true },
         cursorLocation: @escaping @Sendable () -> CGPoint? = { CGEvent(source: nil)?.location },
+        liveDisplaysAtPoint: (@Sendable (CGPoint) -> [MediaKeyRoutingSnapshot.LiveDisplayMatch]?)? = nil,
         activeAudioOutputUID: @escaping @Sendable () -> String? = { SystemVolumeService().defaultOutputDeviceUID() },
-        displayGeometry: @escaping @MainActor (UInt32) -> (bounds: CGRect, isActive: Bool) = {
-            (CGDisplayBounds($0), CGDisplayIsActive($0) != 0)
-        }
+        displayGeometry: (@MainActor (UInt32) -> (bounds: CGRect, isActive: Bool))? = nil
     ) {
         self.dimmingStore = dimmingStore
         self.inputSwitchStore = inputSwitchStore
@@ -46,7 +46,13 @@ final class FocusedMediaKeyService {
         self.volumeFeatureAccessProvider = volumeFeatureAccessProvider
         self.cursorLocation = cursorLocation
         self.activeAudioOutputUID = activeAudioOutputUID
-        self.displayGeometry = displayGeometry
+        if let displayGeometry {
+            self.displayGeometry = displayGeometry
+            self.liveDisplaysAtPoint = liveDisplaysAtPoint ?? { _ in nil }
+        } else {
+            self.displayGeometry = { (CGDisplayBounds($0), CGDisplayIsActive($0) != 0) }
+            self.liveDisplaysAtPoint = liveDisplaysAtPoint ?? { CursorDisplayResolver.liveDisplays(at: $0) }
+        }
     }
 
     func start() {
@@ -116,22 +122,34 @@ final class FocusedMediaKeyService {
             }
             return nil
         }
-        guard let snapshot = routingState.snapshot(),
-              let press = Self.mediaKeyPress(type: type, event: event) else {
+        // With ⌥, ⌘ or ⌃ these keys are macOS shortcuts (settings panes, fine steps).
+        if !event.flags.isDisjoint(with: [.maskAlternate, .maskCommand, .maskControl]) {
             return Unmanaged.passUnretained(event)
         }
-        let display = snapshot.display(at: cursorLocation())
+        guard let snapshot = routingState.snapshot(),
+              let mediaEvent = Self.mediaKeyEvent(type: type, event: event) else {
+            return Unmanaged.passUnretained(event)
+        }
+        let press = mediaEvent.press
+        let position = cursorLocation()
+        let liveDisplays = position.flatMap(liveDisplaysAtPoint)
+        let display = snapshot.display(at: position, liveDisplays: liveDisplays)
         // Read per volume press: switching the output device takes effect immediately.
         let audioOutputUID: String? = if case .volume = press { activeAudioOutputUID() } else { nil }
         // While playing on several devices, keys steer the shared level instead.
         if case .volume(let command) = press, MultiOutputAudioStore.engineActive.isSet {
-            Task { @MainActor [weak self] in
-                guard self?.inputSwitchStore?.isSessionSecuritySuspended == false else { return }
-                self?.multiOutputAudioStore?.handleVolumeKey(command)
+            if !mediaEvent.isKeyUp {
+                Task { @MainActor [weak self] in
+                    guard self?.inputSwitchStore?.isSessionSecuritySuspended == false else { return }
+                    self?.multiOutputAudioStore?.handleVolumeKey(command)
+                }
             }
             return nil
         }
         let intercepted = display?.intercepts(press, activeAudioOutputUID: audioOutputUID) == true
+        if mediaEvent.isKeyUp {
+            return intercepted ? nil : Unmanaged.passUnretained(event)
+        }
         Task { @MainActor [weak self] in
             self?.perform(press, for: display?.id, intercepted: intercepted, generation: snapshot.generation)
         }

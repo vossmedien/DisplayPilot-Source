@@ -42,21 +42,18 @@ final class WindowLayoutStore: ObservableObject {
     let service: WindowManaging
     let fileService: WindowLayoutFileService
     let featureAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
-    let recoveryAccessProvider: DisplayPilotFeatureRuntimeAccessProvider
     weak var windowTabGroupLayoutManager: (any WindowTabGroupLayoutManaging)?
 
     init(
         settingsStore: DisplayPilotSettingsStore = .shared,
         service: WindowManaging = WindowRecoveryService.shared,
         fileService: WindowLayoutFileService = WindowLayoutFileService(),
-        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true },
-        recoveryAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
+        featureAccessProvider: @escaping DisplayPilotFeatureRuntimeAccessProvider = { _ in true }
     ) {
         self.settingsStore = settingsStore
         self.service = service
         self.fileService = fileService
         self.featureAccessProvider = featureAccessProvider
-        self.recoveryAccessProvider = recoveryAccessProvider
         let initialSnapshots = settingsStore.settings.windowLayoutSnapshots
         self.snapshots = initialSnapshots
         self.customSnapPresets = settingsStore.settings.windowManagement.customSnapPresets
@@ -84,20 +81,14 @@ final class WindowLayoutStore: ObservableObject {
     var canPerformWindowManagementActions: Bool {
         guard !isSessionSecuritySuspended else { return false }
         return featureAccessProvider(.windowManagement)
-            || (
-                WorkspaceFeatureRecoveryContext.permits(.windowManagement)
-                    && recoveryAccessProvider(.windowManagement)
-            )
+            || WorkspaceFeatureRecoveryContext.permits(.windowManagement)
     }
 
     var canPerformWindowLayoutActions: Bool {
         canPerformWindowManagementActions
             && (
                 featureAccessProvider(.windowLayouts)
-                    || (
-                        WorkspaceFeatureRecoveryContext.permits(.windowLayouts)
-                            && recoveryAccessProvider(.windowLayouts)
-                    )
+                    || WorkspaceFeatureRecoveryContext.permits(.windowLayouts)
             )
     }
 

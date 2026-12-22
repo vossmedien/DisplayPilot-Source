@@ -16,15 +16,9 @@ extension AppDelegate {
             self?.allowsSessionSensitiveActions == true
                 && self?.canMutateFeatureConfiguration(id) == true
         }
-        container.workspaceAutopilotStore.setFeatureRecoveryAccessProvider { [weak self] id in
-            guard let self,
-                  allowsSessionSensitiveActions,
-                  container.commercialStateStore.allowsApplicationRuntime,
-                  container.commercialStateStore.allowsProductActions
-            else { return false }
-            return DisplayPilotFeatureCatalog.hasProductAccess(id) { descriptor in
-                self.container.commercialStateStore.featureAccessState(for: descriptor).isAllowed
-            }
+        // Restoring a running transaction ignores the feature switches, not the session gate.
+        container.workspaceAutopilotStore.setFeatureRecoveryAccessProvider { [weak self] _ in
+            self?.allowsSessionSensitiveActions == true
         }
         DisplayPilotActionRuntime.shared.install(
             executor: { [weak self] request in
@@ -54,7 +48,7 @@ extension AppDelegate {
     }
 
     var allowsImageWorkflows: Bool {
-        guard allowsSessionSensitiveActions, container.commercialStateStore.allowsApplicationRuntime else { return false }
+        guard allowsSessionSensitiveActions else { return false }
         let privacy = container.privacyGuardStore.settings
         return !privacy.isEnabled || !privacy.presentation.isActive()
             || (!privacy.presentation.suppressesCaptureOverlays && !privacy.presentation.hidesClipboardContent)
@@ -66,9 +60,6 @@ extension AppDelegate {
         if case .openSettings = request { return .available }
         guard allowsSessionSensitiveActions else {
             return .unavailable(sessionSecurityActionFailure.message)
-        }
-        guard container.commercialStateStore.allows(commercialCapability(for: request)) else {
-            return .unavailable(commercialAccessFailure.message)
         }
         if let descriptor = featureDescriptor(for: request) {
             let availability = featureAvailability(for: descriptor)
@@ -129,9 +120,6 @@ extension AppDelegate {
             return performAction(request)
         }
         guard allowsSessionSensitiveActions else { return sessionSecurityActionFailure }
-        guard requireCommercialProductAccess(commercialCapability(for: request)) else {
-            return commercialAccessFailure
-        }
         let availability = commandAvailability(for: request)
         guard availability.isExecutable else {
             return .failure(availability.message ?? L10n.string(

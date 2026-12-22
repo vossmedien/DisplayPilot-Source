@@ -6,7 +6,6 @@ struct FeatureSummaryRow: View {
     let runtime: DisplayPilotFeatureRuntimeDisplayState
     @Binding var isEnabled: Bool
     @Binding var isExpanded: Bool
-    let canToggle: Bool
     let onConfigure: () -> Void
 
     var body: some View {
@@ -30,7 +29,6 @@ struct FeatureSummaryRow: View {
                 Toggle(descriptor.title, isOn: $isEnabled)
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .disabled(!canToggle)
                     .accessibilityLabel(descriptor.title)
                     .accessibilityIdentifier("feature-toggle-\(descriptor.id.rawValue)")
             }

@@ -81,17 +81,37 @@ extension AppDelegate {
         }
     }
 
+    /// macOS can briefly deny a granted permission right after unlock or wake.
+    /// Without another look the affected feature stayed off until the app was opened.
+    func scheduleBlockedParticipantRetry(delays: [Duration] = [.seconds(2), .seconds(8), .seconds(30)]) {
+        blockedParticipantRetry?.cancel()
+        blockedParticipantRetry = nil
+        guard let coordinator = sessionSecurityCoordinator,
+              !coordinator.blockedParticipantIdentifiers.isEmpty
+        else { return }
+        blockedParticipantRetry = Task { [weak coordinator] in
+            for delay in delays {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let coordinator else { return }
+                await coordinator.resumeUnblockedParticipants()
+            }
+        }
+    }
+
     func sessionSecurityDidBecomeReady(reason: SessionSecurityActivationReason) {
         guard allowsSessionSensitiveActions else { return }
-        container.commercialStateStore.resumeSessionSecurityNetworkEvents()
-        if shouldApplyCommercialRuntimeAfterSessionResume {
-            applyCommercialRuntimeState()
+        container.updateService.resumeAfterSessionSecurity()
+        if shouldApplyFeatureRuntimeAfterSessionResume {
+            applyFeatureRuntime()
+            refreshWindowExceptions()
         } else {
             // Feature changes published while the session gate was closed were
             // deliberately not applied. Replay them after participant resume;
             // active IDs stay intact so unchanged runtimes are not restarted.
             reconcileFeatureRuntime()
+            resumeSessionActionSurfaces()
         }
+        scheduleBlockedParticipantRetry()
         applyPresentationPrivacy(container.privacyGuardStore.settings)
         store?.refresh()
         let isWake = reason == .wake

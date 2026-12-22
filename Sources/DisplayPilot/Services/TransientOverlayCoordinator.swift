@@ -27,21 +27,28 @@ final class TransientOverlayCoordinator {
     private(set) var activeID: TransientOverlayID?
     private var presenters: [TransientOverlayID: () -> Void] = [:]
     private var dismissers: [TransientOverlayID: () -> Void] = [:]
+    private var suspenders: [TransientOverlayID: () -> Bool] = [:]
+    /// Overlays that are only covered and come back once the screen is free.
+    private var suspendedIDs: [TransientOverlayID] = []
     private var restorationTargets: [TransientOverlayID: TransientOverlayID] = [:]
     private var suppressesSensitiveOverlays = false
 
     func register(
         _ id: TransientOverlayID,
         present: (() -> Void)? = nil,
+        suspend: (() -> Bool)? = nil,
         dismiss: @escaping () -> Void
     ) {
         presenters[id] = present
+        suspenders[id] = suspend
         dismissers[id] = dismiss
     }
 
     func unregister(_ id: TransientOverlayID) {
         presenters.removeValue(forKey: id)
         dismissers.removeValue(forKey: id)
+        suspenders.removeValue(forKey: id)
+        suspendedIDs.removeAll { $0 == id }
         restorationTargets.removeValue(forKey: id)
         restorationTargets = restorationTargets.filter { $0.value != id }
         if activeID == id { activeID = nil }
@@ -57,8 +64,10 @@ final class TransientOverlayCoordinator {
             return false
         }
         guard activeID != id else { return true }
+        suspendedIDs.removeAll { $0 == id }
         let previousID = activeID
-        if let previousID {
+        let previousIsSuspendable = previousID.map { suspenders[$0] != nil } ?? false
+        if let previousID, !previousIsSuspendable {
             restorationTargets.removeValue(forKey: previousID)
         }
         if restoresPreviousOnDismiss,
@@ -69,7 +78,7 @@ final class TransientOverlayCoordinator {
             restorationTargets.removeValue(forKey: id)
         }
         activeID = id
-        if let previousID { dismissers[previousID]?() }
+        if let previousID { yield(previousID) }
         DisplayPilotLog.app.debug("Transient overlay activated id=\(id.rawValue, privacy: .public)")
         return true
     }
@@ -77,18 +86,30 @@ final class TransientOverlayCoordinator {
     func didDismiss(_ id: TransientOverlayID) {
         guard activeID == id else {
             restorationTargets.removeValue(forKey: id)
+            suspendedIDs.removeAll { $0 == id }
             return
         }
         activeID = nil
         DisplayPilotLog.app.debug("Transient overlay dismissed id=\(id.rawValue, privacy: .public)")
-        guard let restorationTarget = restorationTargets.removeValue(forKey: id),
-              !isSensitiveOverlaySuppressed(restorationTarget),
-              let present = presenters[restorationTarget]
-        else { return }
+        if let restorationTarget = restorationTargets.removeValue(forKey: id),
+           !isSensitiveOverlaySuppressed(restorationTarget),
+           let present = presenters[restorationTarget] {
+            present()
+        }
+        if activeID == nil, let suspended = suspendedIDs.last { restoreSuspended(suspended) }
+    }
+
+    /// Brings a covered overlay back, dismissing whatever covers it.
+    func restoreSuspended(_ id: TransientOverlayID) {
+        guard suspendedIDs.contains(id), let present = presenters[id] else { return }
+        let restorationTarget = restorationTargets[id]
+        guard requestPresentation(of: id) else { return }
+        restorationTargets[id] = restorationTarget
         present()
     }
 
     func dismissActive() {
+        purgeSuspended { _ in true }
         guard let activeID else { return }
         self.activeID = nil
         restorationTargets.removeValue(forKey: activeID)
@@ -97,7 +118,9 @@ final class TransientOverlayCoordinator {
 
     func setSensitiveOverlaysSuppressed(_ isSuppressed: Bool) {
         suppressesSensitiveOverlays = isSuppressed
-        guard isSuppressed, let activeID, isSensitiveOverlaySuppressed(activeID) else { return }
+        guard isSuppressed else { return }
+        purgeSuspended(where: isSensitiveOverlaySuppressed)
+        guard let activeID, isSensitiveOverlaySuppressed(activeID) else { return }
         self.activeID = nil
         restorationTargets.removeAll()
         dismissers[activeID]?()
@@ -107,7 +130,26 @@ final class TransientOverlayCoordinator {
         dismissActive()
         presenters.removeAll()
         dismissers.removeAll()
+        suspenders.removeAll()
         restorationTargets.removeAll()
+    }
+
+    private func yield(_ id: TransientOverlayID) {
+        guard let suspend = suspenders[id] else {
+            dismissers[id]?()
+            return
+        }
+        if suspend() { suspendedIDs.append(id) }
+    }
+
+    /// Lock and privacy mode discard covered content like visible content.
+    private func purgeSuspended(where matches: (TransientOverlayID) -> Bool) {
+        let purged = suspendedIDs.filter(matches)
+        suspendedIDs.removeAll(where: matches)
+        for id in purged {
+            restorationTargets.removeValue(forKey: id)
+            dismissers[id]?()
+        }
     }
 
     private func isSensitiveOverlaySuppressed(_ id: TransientOverlayID) -> Bool {

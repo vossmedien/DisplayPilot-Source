@@ -22,7 +22,12 @@ struct NativePasteMenuCommandInvoker: ClipboardPasteMenuCommandInvoking {
         guard isEnabled, modifiers == 0 else {
             return false
         }
-        return virtualKey == 9 || commandCharacter?.caseInsensitiveCompare("v") == .orderedSame
+        // The character is layout independent; the key code only stands in without one.
+        if let commandCharacter, !commandCharacter.isEmpty {
+            return commandCharacter.caseInsensitiveCompare("v") == .orderedSame
+        }
+        let keyV = KeyboardLayoutCharacterTranslator.shared.commandKeyCode(for: "v", ansi: 9)
+        return virtualKey == Int(keyV)
     }
 
     private nonisolated static func invokePasteSynchronously(in processIdentifier: Int32) -> Bool {

@@ -1,5 +1,4 @@
 import Foundation
-import LicenseCore
 
 @MainActor
 extension ExtensionPlatformStore {
@@ -13,27 +12,9 @@ extension ExtensionPlatformStore {
               let lifecycle else { return }
         runtimeGeneration &+= 1
         let generation = runtimeGeneration
-        await lifecycle.reconcile(settings: effectiveRuntimeSettings(settings: settings))
+        await lifecycle.reconcile(settings: settings ?? settingsStore.settings.extensions)
         guard runtimePublicationIsCurrent(generation, lifecycle: lifecycle) else { return }
         await publishRuntimeState(generation: generation, lifecycle: lifecycle)
-    }
-
-    func effectiveRuntimeSettings(settings: ExtensionPlatformSettings? = nil) -> ExtensionPlatformSettings {
-        var runtimeSettings = settings ?? settingsStore.settings.extensions
-        for descriptor in descriptors where !ExtensionProductAccessPolicy.allowsBackgroundRuntime(
-            extensionID: descriptor.id,
-            productAccessProvider: productAccessProvider
-        ) {
-            var state = runtimeSettings.state(for: descriptor.id)
-            state.isEnabled = false
-            runtimeSettings.statesByExtensionID[descriptor.id.rawValue] = state
-        }
-        for descriptor in descriptors where !featureAccessProvider(descriptor) {
-            var state = runtimeSettings.state(for: descriptor.id)
-            state.isEnabled = false
-            runtimeSettings.statesByExtensionID[descriptor.id.rawValue] = state
-        }
-        return runtimeSettings
     }
 
     func publishRuntimeState(generation: UInt64, lifecycle: ExtensionLifecycleManager) async {

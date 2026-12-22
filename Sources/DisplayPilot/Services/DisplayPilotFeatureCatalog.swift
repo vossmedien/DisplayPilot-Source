@@ -15,8 +15,7 @@ enum DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .adaptiveDisplay,
             settingsSection: .displays,
-            dependencies: [.displayControl],
-            minimumTier: .pro
+            dependencies: [.displayControl]
         ),
         DisplayPilotFeatureDescriptor(
             id: .clipboardHistory,
@@ -68,8 +67,7 @@ enum DisplayPilotFeatureCatalog {
                 DisplayPilotFeaturePermissionUse(kind: .accessibility, scope: .required)
             ],
             activationTarget: .persistentOverride(defaultEnabled: true),
-            settingsSection: .menuBar,
-            minimumTier: .pro
+            settingsSection: .menuBar
         ),
         DisplayPilotFeatureDescriptor(
             id: .privacyGuard,
@@ -99,8 +97,7 @@ enum DisplayPilotFeatureCatalog {
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .shortcuts,
             dependencies: [.commandPalette],
-            shortcutIDs: ["quick-panel"],
-            minimumTier: .pro
+            shortcutIDs: ["quick-panel"]
         ),
         DisplayPilotFeatureDescriptor(
             id: .systemHealth,
@@ -114,8 +111,7 @@ enum DisplayPilotFeatureCatalog {
             resources: [.timerOrPolling, .networkConnection, .systemEventObservation],
             permissions: [],
             activationTarget: .persistentOverride(defaultEnabled: false),
-            settingsSection: .automation,
-            minimumTier: .pro
+            settingsSection: .automation
         )
     ] + windowFeatureDescriptors + clipboardFeatureDescriptors + systemFeatureDescriptors
 

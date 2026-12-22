@@ -158,6 +158,8 @@ actor SensitiveClipboardVaultService: SensitiveClipboardVaultStoring {
             }
             var legacy = try legacyKey.map { try openLegacy(using: $0) }
             file.records.removeAll { ids.contains($0.id) }
+            // The user's deletion outranks an earlier eviction of the same record.
+            file.evictedIDs?.removeAll { ids.contains($0) }
             legacy?.removeAll { ids.contains($0.id) }
             try Task.checkCancellation()
             guard isCacheGenerationCurrent(generation) else { throw CancellationError() }

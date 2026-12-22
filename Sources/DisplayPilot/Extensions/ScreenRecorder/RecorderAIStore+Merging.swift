@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCore
 @preconcurrency import Speech

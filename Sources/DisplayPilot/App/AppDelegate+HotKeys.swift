@@ -12,7 +12,6 @@ extension AppDelegate {
         quickPanelHotKeyService?.unregister()
 
         guard allowsSessionSensitiveActions, !foregroundPause.blocksShortcuts else { return }
-        guard requireCommercialProductAccess(presentLicense: false) else { return }
 
         let displayToggleHotKeyService = HotKeyService(
             descriptor: HotKeyService.Descriptor(
@@ -155,7 +154,6 @@ extension AppDelegate {
         automationHotKeyServices.removeAll()
 
         guard allowsSessionSensitiveActions, !foregroundPause.blocksShortcuts else { return }
-        guard requireCommercialProductAccess(presentLicense: false) else { return }
         guard isCoreFeatureEnabled(.automation) else { return }
 
         let builtInHotKeys = activeBuiltInHotKeys()
@@ -189,10 +187,6 @@ extension AppDelegate {
 
     func configureFocusedMediaKeys() {
         guard allowsSessionSensitiveActions else {
-            focusedMediaKeyService?.stop()
-            return
-        }
-        guard requireCommercialProductAccess(presentLicense: false) else {
             focusedMediaKeyService?.stop()
             return
         }

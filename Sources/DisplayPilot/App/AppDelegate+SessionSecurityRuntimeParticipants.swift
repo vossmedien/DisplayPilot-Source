@@ -34,22 +34,33 @@ extension AppDelegate {
             activate: { [weak switcher] in switcher?.resumeAfterSessionSecurity() }
         ))
 
-        let extensions = container.extensionPlatformStore
+        registerExtensionRuntimeParticipant(
+            with: coordinator,
+            extensions: container.extensionPlatformStore
+        )
+    }
+
+    func registerExtensionRuntimeParticipant(
+        with coordinator: SessionSecurityCoordinator,
+        extensions: ExtensionPlatformStore,
+        finderCutPasteGate: FinderCutPasteSessionSecurityGate = .shared
+    ) {
         coordinator.register(.init(
             identifier: SessionSecurityParticipantID.extensionRuntime,
             beginSuspension: { [weak extensions] in
-                FinderCutPasteSessionSecurityGate.shared.suspend()
+                finderCutPasteGate.suspend()
                 extensions?.beginSessionSecuritySuspension()
             },
             cleanup: { [weak extensions] in await extensions?.purgeForSessionSecurity() },
-            resume: { [weak self, weak extensions] in
-                let allowsRuntime = self?.container.commercialStateStore.allowsApplicationRuntime == true
-                await extensions?.prepareSessionSecurityResume(allowingRuntime: allowsRuntime)
+            resume: { [weak extensions] in
+                await extensions?.prepareSessionSecurityResume()
             },
+            // The Finder service refuses to start behind a closed gate, so the
+            // gate opens before the extensions restart. A lock arriving in the
+            // meantime closes it again through beginSuspension.
             activate: { [weak extensions] in
-                if await extensions?.activateAfterSessionSecurity() == true {
-                    FinderCutPasteSessionSecurityGate.shared.resume()
-                }
+                finderCutPasteGate.resume()
+                _ = await extensions?.activateAfterSessionSecurity()
             }
         ))
     }
@@ -112,13 +123,21 @@ extension AppDelegate {
             resume: {},
             activate: { [weak adaptive] in adaptive?.resumeAfterWake() }
         ))
+        registerActionSurfaceParticipant(with: coordinator)
+        registerAvailabilitySessionParticipants(with: coordinator)
+    }
+
+    func registerActionSurfaceParticipant(
+        with coordinator: SessionSecurityCoordinator
+    ) {
+        // Hot keys and event taps check the session gate themselves, and that
+        // gate only opens after every participant has activated. They therefore
+        // come back in `sessionSecurityDidBecomeReady`, not in `activate`.
         coordinator.register(.init(
             identifier: SessionSecurityParticipantID.actionSurfaces,
             beginSuspension: { [weak self] in self?.suspendSessionActionSurfaces() },
-            resume: {},
-            activate: { [weak self] in self?.resumeSessionActionSurfaces() }
+            resume: {}
         ))
-        registerAvailabilitySessionParticipants(with: coordinator)
     }
 
     private func registerAvailabilitySessionParticipants(

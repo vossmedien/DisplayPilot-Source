@@ -15,17 +15,14 @@ struct ClipboardMCPAccessPolicy: Sendable {
     }
 
     @MainActor
-    func isAllowed(
-        featureAccessProvider: @MainActor (DisplayPilotFeatureDescriptor) -> Bool = { _ in true }
-    ) -> Bool {
+    func isAllowed() -> Bool {
         guard let data = readSettingsData(),
               let settings = try? JSONDecoder().decode(DisplayPilotSettings.self, from: data) else {
             return false
         }
         return DisplayPilotFeatureCatalog.hasRuntimeAccess(
             .clipboardMCP,
-            settings: settings,
-            featureAccessProvider: featureAccessProvider
+            settings: settings
         )
     }
 }

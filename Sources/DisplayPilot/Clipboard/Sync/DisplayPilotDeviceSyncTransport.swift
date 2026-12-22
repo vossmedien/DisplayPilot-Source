@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 actor DisplayPilotDeviceSyncTransport: ClipboardSyncTransport {
     typealias CursorReader = @Sendable () async throws -> Data?
@@ -101,6 +102,7 @@ actor DisplayPilotDeviceSyncTransport: ClipboardSyncTransport {
         try validateOperation(operationEpoch)
         var collected: [ClipboardSyncPulledRecord] = []
         var nextCursor = cursor ?? 0
+        var unreadableCount = 0
         repeat {
             try validateOperation(operationEpoch)
             let response: DeviceSyncPullResponse = try await api.send(
@@ -109,6 +111,7 @@ actor DisplayPilotDeviceSyncTransport: ClipboardSyncTransport {
                 authorization: .device(state: state, signingPrivateKey: identity.signingPrivateKey)
             )
             try validateOperation(operationEpoch)
+            unreadableCount += response.unreadableRecordCount
             for wire in response.records {
                 guard channel.accepts(wire.record.entityKind),
                       wire.signerDeviceIdentifier != state.deviceIdentifier || wire.signingPublicKeyDER == identity.signingPublicKeyDER,
@@ -119,7 +122,10 @@ actor DisplayPilotDeviceSyncTransport: ClipboardSyncTransport {
                         publicKeyDER: wire.signingPublicKeyDER
                       ),
                       let revision = wire.revision
-                else { throw DeviceSyncError.invalidServerResponse }
+                else {
+                    unreadableCount += 1
+                    continue
+                }
                 collected.append(ClipboardSyncPulledRecord(
                     record: wire.record,
                     transportRevision: String(revision),
@@ -130,6 +136,13 @@ actor DisplayPilotDeviceSyncTransport: ClipboardSyncTransport {
             if !response.hasMore { break }
         } while collected.count < 1_000
         try validateOperation(operationEpoch)
+        if unreadableCount > 0 {
+            // Nothing usable at all points at the server or the group, not at single records.
+            guard !collected.isEmpty else { throw DeviceSyncError.invalidServerResponse }
+            DisplayPilotLog.clipboard.error(
+                "Device sync skipped unreadable records: count \(unreadableCount, privacy: .public)"
+            )
+        }
         pendingCursor = nextCursor
         return ClipboardSyncPullBatch(records: collected, externallyDeletedRecordNames: [])
     }

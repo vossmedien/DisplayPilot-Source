@@ -3,10 +3,6 @@ import SwiftUI
 extension FeatureSetupView {
     @ViewBuilder
     var pageContent: some View {
-        if !store.canConfigure {
-            StatusMessageView(message: L10n.string("onboarding.access.required", "Zum Übernehmen der Einrichtung wird aktiver Produktzugriff benötigt."), style: .warning)
-            Button(L10n.string("onboarding.access.open", "Produktzugriff prüfen")) { onOpenSettings(.license) }
-        }
         if let message = store.lastError { StatusMessageView(message: message, style: .error) }
         switch store.draft.page {
         case .welcome: welcomePage

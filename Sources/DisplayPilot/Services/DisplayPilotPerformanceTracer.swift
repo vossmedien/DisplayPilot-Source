@@ -6,6 +6,22 @@ struct DisplayPilotPerformanceInterval: @unchecked Sendable {
     let state: OSSignpostIntervalState
     let startedAt: UInt64
     let budgetMilliseconds: Double
+    let mainQueueTurn: DisplayPilotMainQueueTurn
+}
+
+/// Set by a block queued on the main queue when the interval starts. It can only
+/// run before the end if the interval gave up the main thread, that is, awaited.
+final class DisplayPilotMainQueueTurn: @unchecked Sendable {
+    private let lock = NSLock()
+    private var didRun = false
+
+    var hasRun: Bool { lock.withLock { didRun } }
+
+    static func queued() -> DisplayPilotMainQueueTurn {
+        let turn = DisplayPilotMainQueueTurn()
+        DispatchQueue.main.async { turn.lock.withLock { turn.didRun = true } }
+        return turn
+    }
 }
 
 enum DisplayPilotPerformanceTracer {
@@ -25,8 +41,14 @@ enum DisplayPilotPerformanceTracer {
             name: name,
             state: signposter.beginInterval(name),
             startedAt: DisplayPerformanceTimer.now(),
-            budgetMilliseconds: budgetMilliseconds
+            budgetMilliseconds: budgetMilliseconds,
+            mainQueueTurn: .queued()
         )
+    }
+
+    /// Only synchronous work blocks the main actor; awaited time does not.
+    static func isMainActorSlowPath(_ interval: DisplayPilotPerformanceInterval, elapsed: Double) -> Bool {
+        Thread.isMainThread && elapsed > 100 && !interval.mainQueueTurn.hasRun
     }
 
     static func end(_ interval: DisplayPilotPerformanceInterval) {
@@ -37,7 +59,7 @@ enum DisplayPilotPerformanceTracer {
                 "Performance budget exceeded for \(String(describing: interval.name), privacy: .public): \(elapsed, privacy: .public) ms > \(interval.budgetMilliseconds, privacy: .public) ms"
             )
         }
-        if Thread.isMainThread, elapsed > 100 {
+        if isMainActorSlowPath(interval, elapsed: elapsed) {
             logger.warning(
                 "MainActor slow path for \(String(describing: interval.name), privacy: .public): \(elapsed, privacy: .public) ms"
             )

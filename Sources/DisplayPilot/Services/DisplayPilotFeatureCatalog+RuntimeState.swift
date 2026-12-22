@@ -29,8 +29,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: permissionUses(for: descriptor),
             activationTarget: .builtInExtension(descriptor.id),
             settingsSection: .extensions,
-            shortcutIDs: descriptor.commands.map { "extension:\(descriptor.id.rawValue):\($0.id.rawValue)" },
-            minimumTier: descriptor.id == .screenRecorder ? .free : .pro
+            shortcutIDs: descriptor.commands.map { "extension:\(descriptor.id.rawValue):\($0.id.rawValue)" }
         )
     }
 
@@ -79,7 +78,7 @@ extension DisplayPilotFeatureCatalog {
 
     /// Returns every dependency that must be activated before `descriptor`,
     /// ordered from the deepest prerequisite to the direct dependency. The
-    /// order lets the toolbox preflight the complete commercial chain before
+    /// order lets the toolbox preflight the complete chain before
     /// mutating any persisted setting and then apply it deterministically.
     static func dependencyActivationOrder(
         for descriptor: DisplayPilotFeatureDescriptor,

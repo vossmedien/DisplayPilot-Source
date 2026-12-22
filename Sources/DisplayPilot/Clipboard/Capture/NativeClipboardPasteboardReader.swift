@@ -91,7 +91,11 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
             var itemKeys: Set<RepresentationKey> = []
             var representationIndex = 0
             var capturedPlainText = false
+            let skipsTIFF = hasPreferableCompressedImage(
+                item: item, settings: currentSettings, remainingBytes: snapshotLimit - capturedBytes
+            )
             for pair in supportedTypes {
+                if skipsTIFF, pair.0 == .tiff { continue }
                 guard representationIndex < maximumRepresentationsPerItem else { break }
                 if pair.1 == .plainText, capturedPlainText { continue }
                 guard let data = representationData(item: item, type: pair.0, kind: pair.1) else { continue }
@@ -149,6 +153,25 @@ final class NativeClipboardPasteboardReader: ClipboardPasteboardReading {
             return Data(value.utf8)
         }
         return data
+    }
+
+    /// Apps publish an uncompressed TIFF next to the same picture as PNG or JPEG.
+    /// The TIFF must not get the whole copy rejected when the other one fits.
+    private func hasPreferableCompressedImage(
+        item: NSPasteboardItem,
+        settings: ClipboardSettings,
+        remainingBytes: Int
+    ) -> Bool {
+        guard item.types.contains(.tiff) else { return false }
+        let compressedTypes = ["public.png", "public.jpeg", "public.heic", "public.heif"]
+        guard let type = item.types.first(where: { compressedTypes.contains($0.rawValue) }),
+              let compressed = item.data(forType: type)
+        else { return false }
+        let limit = payloadLimit(for: .image, settings: settings)
+        guard compressed.count <= limit, compressed.count <= remainingBytes,
+              let tiff = item.data(forType: .tiff)
+        else { return false }
+        return tiff.count > limit || tiff.count > remainingBytes - compressed.count
     }
 
     private func shouldSkipPayloadCapture(

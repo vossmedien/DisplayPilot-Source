@@ -55,7 +55,9 @@ enum ClipboardShelfKeyCommand: Equatable, Sendable {
     }
 
     private static func quickPasteIndex(for keyCode: UInt16) -> Int? {
-        [18, 19, 20, 21, 23, 22, 26, 28, 25].firstIndex(of: keyCode)
+        let numberRow: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+        let keypad: [UInt16] = [83, 84, 85, 86, 87, 88, 89, 91, 92]
+        return numberRow.firstIndex(of: keyCode) ?? keypad.firstIndex(of: keyCode)
     }
 }
 

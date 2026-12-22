@@ -2,7 +2,6 @@ import Foundation
 
 extension AppDelegate {
     func handleAutomation(_ event: AutomationEvent) {
-        guard requireCommercialProductAccess(presentLicense: false) else { return }
         guard isCoreFeatureEnabled(.automation) else { return }
         guard let context = automationContext() else {
             return

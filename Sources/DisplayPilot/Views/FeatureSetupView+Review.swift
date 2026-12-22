@@ -42,10 +42,6 @@ extension FeatureSetupView {
                                 Label(descriptor.title, systemImage: descriptor.systemImage)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 10)
-                                if !store.permitsFeature(descriptor) {
-                                    Image(systemName: "lock.fill").foregroundStyle(.orange)
-                                        .accessibilityLabel(L10n.string("onboarding.access.required", "Zum Übernehmen der Einrichtung wird aktiver Produktzugriff benötigt."))
-                                }
                             }
                         }
                         Button(L10n.string("onboarding.summary.edit", "Auswahl ändern")) { store.move(to: page) }

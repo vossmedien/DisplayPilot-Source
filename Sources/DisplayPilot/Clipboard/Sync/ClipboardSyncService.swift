@@ -69,7 +69,14 @@ actor ClipboardSyncService: ClipboardDeviceSyncing {
         }
 
         try validateOperation(epoch)
-        let results = try await transport.push(uploads)
+        let results: [ClipboardSyncPushResult]
+        var pushFailure: ClipboardCloudSyncError?
+        do {
+            results = try await transport.push(uploads)
+        } catch let partial as ClipboardSyncPartialPushError {
+            results = partial.results
+            pushFailure = partial.cause
+        }
         try validateOperation(epoch)
         var acknowledgedNames: Set<String> = []
         for result in results {
@@ -102,6 +109,7 @@ actor ClipboardSyncService: ClipboardDeviceSyncing {
             try validateOperation(epoch)
             acknowledgedNames.insert(result.recordName)
         }
+        if let pushFailure { throw pushFailure }
         guard acknowledgedNames.count == changesByRecordName.count else {
             DisplayPilotLog.clipboard.error(
                 "Clipboard sync push incomplete: expected \(changesByRecordName.count, privacy: .public), acknowledged \(acknowledgedNames.count, privacy: .public)"
@@ -114,30 +122,25 @@ actor ClipboardSyncService: ClipboardDeviceSyncing {
         let epoch = try beginOperation()
         let batch = try await transport.pull()
         try validateOperation(epoch)
+        var unreadable = ClipboardUnreadableRecords()
         for value in batch.records {
             try validateOperation(epoch)
-            let payload = try await crypto.open(value.record)
+            let payload: ClipboardSyncPayload
+            do {
+                payload = try await crypto.open(value.record)
+            } catch {
+                try unreadable.skip(value.record, after: error, decrypted: false)
+                continue
+            }
+            unreadable.noteDecrypted()
             try validateOperation(epoch)
-            switch payload.entityKind {
-            case .collection, .smartCollection, .snippet, .historyItem:
-                _ = try await repository.applyRemoteSyncPayload(
-                    payload,
-                    scope: transport.scope,
-                    recordName: value.record.recordName,
-                    transportRevision: value.transportRevision,
-                    transportMetadata: value.transportMetadata,
-                    contentDigest: Self.digest(value.record),
-                    localDeviceIdentifier: localDeviceIdentifier
-                )
-                try validateOperation(epoch)
-            case .device:
-                try await receiveDevice(payload, transportRecord: value, operationEpoch: epoch)
-            case .handoff:
-                try await receiveHandoff(payload, transportRecord: value, operationEpoch: epoch)
-            case .protectedVaultRecord:
-                throw ClipboardSyncError.invalidPayload
+            do {
+                try await apply(payload, from: value, operationEpoch: epoch)
+            } catch {
+                try unreadable.skip(value.record, after: error, decrypted: true)
             }
         }
+        try unreadable.finish()
         for recordName in batch.externallyDeletedRecordNames {
             try validateOperation(epoch)
             try await repository.markSyncRecordExternallyDeleted(
@@ -149,6 +152,32 @@ actor ClipboardSyncService: ClipboardDeviceSyncing {
         try validateOperation(epoch)
         try await transport.acknowledgePull()
         try validateOperation(epoch)
+    }
+
+    private func apply(
+        _ payload: ClipboardSyncPayload,
+        from value: ClipboardSyncPulledRecord,
+        operationEpoch epoch: UInt64
+    ) async throws {
+        switch payload.entityKind {
+        case .collection, .smartCollection, .snippet, .historyItem:
+            _ = try await repository.applyRemoteSyncPayload(
+                payload,
+                scope: transport.scope,
+                recordName: value.record.recordName,
+                transportRevision: value.transportRevision,
+                transportMetadata: value.transportMetadata,
+                contentDigest: Self.digest(value.record),
+                localDeviceIdentifier: localDeviceIdentifier
+            )
+            try validateOperation(epoch)
+        case .device:
+            try await receiveDevice(payload, transportRecord: value, operationEpoch: epoch)
+        case .handoff:
+            try await receiveHandoff(payload, transportRecord: value, operationEpoch: epoch)
+        case .protectedVaultRecord:
+            throw ClipboardSyncError.invalidPayload
+        }
     }
 
     func suspend() async {

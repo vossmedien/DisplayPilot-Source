@@ -51,13 +51,15 @@ extension SensitiveClipboardVaultService {
             let userSaved = SensitiveClipboardVaultRecord.Origin.userSaved.rawValue
             var overflow = file.records.count - Self.maximumRecords
             var index = file.records.count - 1
+            var evicted: [String] = []
             while overflow > 0, index > 0 {
                 if file.records[index].origin != userSaved {
-                    file.records.remove(at: index)
+                    evicted.append(file.records.remove(at: index).id)
                     overflow -= 1
                 }
                 index -= 1
             }
+            file.noteEvictions(evicted)
             guard overflow == 0 else {
                 // Nothing evictable: refuse the capture instead of discarding a
                 // user-owned protected record.
@@ -113,14 +115,21 @@ extension SensitiveClipboardVaultService {
         values.removeAll { $0.text == record.text }
         values.insert(record, at: 0)
         // The legacy file trims only automatically captured records.
+        var evicted: [String] = []
         while values.count > Self.maximumRecords,
               let index = values.lastIndex(where: { $0.origin == .automatic }) {
-            values.remove(at: index)
+            evicted.append(values.remove(at: index).id)
         }
         guard values.count <= Self.maximumRecords else {
             throw SensitiveClipboardVaultError.savedRecordsFull
         }
         try Task.checkCancellation()
+        if try !evicted.isEmpty && hasStoredData(at: sealedVaultURL()) {
+            // Noted first: a failed legacy write then only leaves a harmless extra note.
+            var file = try sealedFile()
+            file.noteEvictions(evicted)
+            try writeSealed(file)
+        }
         try writeLegacy(Array(values), using: key)
         return record
     }

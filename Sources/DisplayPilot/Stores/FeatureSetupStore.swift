@@ -6,30 +6,18 @@ final class FeatureSetupStore: ObservableObject {
     @Published var lastError: String?
     @Published var selectionNotice: String?
     let settingsStore: DisplayPilotSettingsStore
-    let commercialStore: CommercialStateStore
     private(set) var didFinish = false
 
-    init(settingsStore: DisplayPilotSettingsStore, commercialStore: CommercialStateStore) {
+    init(settingsStore: DisplayPilotSettingsStore) {
         self.settingsStore = settingsStore
-        self.commercialStore = commercialStore
         draft = FeatureSetupDraft(settings: settingsStore.settings)
     }
 
-    var canConfigure: Bool {
-        settingsStore.persistentChangesAllowed && commercialStore.allowsApplicationRuntime &&
-            commercialStore.allowsProductActions
-    }
-
     var canFinish: Bool {
-        canConfigure && draft.consentIsComplete && draft.selectedDescriptors.allSatisfy(permitsFeature)
-    }
-
-    func permitsFeature(_ descriptor: DisplayPilotFeatureDescriptor) -> Bool {
-        commercialStore.featureAccessState(for: descriptor).isAllowed
+        draft.consentIsComplete
     }
 
     func select(_ enabled: Bool, descriptor: DisplayPilotFeatureDescriptor) {
-        guard canConfigure, !enabled || permitsFeature(descriptor) else { return }
         let before = draft.selectedIDs
         draft.select(enabled, descriptor: descriptor)
         let indirectChanges = before.symmetricDifference(draft.selectedIDs).subtracting([descriptor.id])
@@ -53,16 +41,13 @@ final class FeatureSetupStore: ObservableObject {
     }
 
     func skip() {
-        guard canConfigure else { return }
         settingsStore.skipFeatureSetup()
         didFinish = true
     }
 
     func finish() -> Bool {
-        guard canConfigure,
-              settingsStore.completeFeatureSetup(draft, permitsFeature: permitsFeature)
-        else {
-            lastError = L10n.string("onboarding.error.commit", "Die Auswahl konnte nicht übernommen werden. Prüfe Einwilligungen und Produktzugriff.")
+        guard settingsStore.completeFeatureSetup(draft) else {
+            lastError = L10n.string("onboarding.error.commit", "Die Auswahl konnte nicht übernommen werden. Prüfe die Einwilligungen.")
             return false
         }
         didFinish = true

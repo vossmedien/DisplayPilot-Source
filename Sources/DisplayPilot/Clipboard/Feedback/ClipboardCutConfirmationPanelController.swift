@@ -104,6 +104,7 @@ final class ClipboardCutConfirmationPanelController {
     private let panel: ClipboardCutConfirmationPanel
     private var dismissTask: Task<Void, Never>?
     private var presentationID = UUID()
+    private(set) var isShowing = false
 
     init() {
         panel = ClipboardCutConfirmationPanel(
@@ -127,6 +128,7 @@ final class ClipboardCutConfirmationPanelController {
 
     func show(_ request: ClipboardCutConfirmationRequest, on screen: NSScreen) {
         dismissTask?.cancel()
+        isShowing = true
         let id = UUID()
         presentationID = id
         model.content = .make(for: request.kind)
@@ -167,7 +169,12 @@ final class ClipboardCutConfirmationPanelController {
         }
     }
 
-    func hide() {
+    /// Finder and capture monitors call this many times per second while no
+    /// notice is up. Only a visible notice may start the fade-out animation.
+    @discardableResult
+    func hide() -> Bool {
+        guard isShowing else { return false }
+        isShowing = false
         dismissTask?.cancel()
         dismissTask = nil
         let id = UUID()
@@ -183,6 +190,7 @@ final class ClipboardCutConfirmationPanelController {
                 self.panel.orderOut(nil)
             }
         }
+        return true
     }
 }
 

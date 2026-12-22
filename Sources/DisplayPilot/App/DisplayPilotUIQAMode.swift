@@ -24,10 +24,9 @@ struct DisplayPilotUIQAMode {
 
     static func resolve(
         arguments: [String] = ProcessInfo.processInfo.arguments,
-        profile: DistributionProfile = .current,
-        bundle: Bundle = .main
+        profile: DistributionProfile = .current
     ) -> DisplayPilotUIQAMode? {
-        guard InternalRuntimeAccessPolicy.allows(profile: profile, bundle: bundle),
+        guard InternalRuntimeAccessPolicy.allows(profile: profile),
               let argument = arguments.first(where: { $0.hasPrefix(argumentPrefix) })
         else { return nil }
         let rawPath = String(argument.dropFirst(argumentPrefix.count))

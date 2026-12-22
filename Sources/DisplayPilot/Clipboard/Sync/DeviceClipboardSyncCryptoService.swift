@@ -42,6 +42,9 @@ actor DeviceClipboardSyncCryptoService: ClipboardSyncCryptographic {
         if record.keyEpoch == state.previousKeyEpoch, let previous {
             return try await previous.open(record)
         }
+        // Only two epochs are kept, so an older record can never be opened again.
+        // A newer one waits for its key.
+        if record.keyEpoch < state.keyEpoch { throw ClipboardSyncError.invalidPayload }
         throw DeviceSyncError.keyEpochUnavailable
     }
 

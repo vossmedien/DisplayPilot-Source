@@ -23,7 +23,6 @@ extension AppDelegate {
         let selectionCompleted = await container.windowTabGroupStore
             .awaitPendingSelectionResult() ?? result.succeeded
         try? await Task.sleep(for: .milliseconds(350))
-        container.settingsStore.setPersistentChangesAllowed(true)
         container.settingsStore.flushPendingPersistence()
         _ = container.settingsStore.defaults.synchronize()
 

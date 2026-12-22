@@ -22,7 +22,6 @@ final class StatusBarController: NSObject {
     private let settingsStore: DisplayPilotSettingsStore
     let privacyGuardStore: PrivacyGuardStore
     private let extensionPlatformStore: ExtensionPlatformStore
-    let commercialStateStore: CommercialStateStore
     let statusItem: NSStatusItem
     private let popover: NSPopover
     let settingsWindowController: SettingsWindowController
@@ -34,6 +33,7 @@ final class StatusBarController: NSObject {
     private var preservesFocusedWindowTargetOnNextClose = false
     var lastPopoverCloseUptime: TimeInterval = 0
     private let outsideClickMonitor = PopoverOutsideClickMonitor()
+    private var focusReturn = PopoverFocusReturn()
     init(
         store: DisplayStore,
         dimmingStore: DimmingStore,
@@ -51,7 +51,6 @@ final class StatusBarController: NSObject {
         settingsStore: DisplayPilotSettingsStore,
         privacyGuardStore: PrivacyGuardStore,
         extensionPlatformStore: ExtensionPlatformStore,
-        commercialStateStore: CommercialStateStore,
         settingsWindowController: SettingsWindowController
     ) {
         self.store = store
@@ -70,7 +69,6 @@ final class StatusBarController: NSObject {
         self.settingsStore = settingsStore
         self.privacyGuardStore = privacyGuardStore
         self.extensionPlatformStore = extensionPlatformStore
-        self.commercialStateStore = commercialStateStore
         self.settingsWindowController = settingsWindowController
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.popover = NSPopover()
@@ -101,11 +99,10 @@ final class StatusBarController: NSObject {
         if !preservesFocusedWindowTarget {
             windowLayoutStore.clearFocusedApplication()
         }
+        focusReturn.returnFocus(ignoring: popover.contentViewController?.view.window)
     }
     private func configureStatusItem() {
-        guard let button = statusItem.button else {
-            return
-        }
+        guard let button = statusItem.button else { return }
         button.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "DisplayPilot")
         button.image?.isTemplate = true
         button.setAccessibilityTitle("DisplayPilot")
@@ -117,9 +114,7 @@ final class StatusBarController: NSObject {
     }
 
     private func configurePopover() {
-        guard !isPopoverConfigured else {
-            return
-        }
+        guard !isPopoverConfigured else { return }
         isPopoverConfigured = true
         popover.behavior = .transient
         popover.animates = false
@@ -145,7 +140,6 @@ final class StatusBarController: NSObject {
                 settingsStore: settingsStore,
                 privacyGuardStore: privacyGuardStore,
                 extensionPlatformStore: extensionPlatformStore,
-                commercialStateStore: commercialStateStore,
                 targetDisplayID: { [weak self] in
                     self?.popoverTargetDisplayID
                 },
@@ -164,10 +158,6 @@ final class StatusBarController: NSObject {
                     self?.closePopover(preservingFocusedWindowTarget: true)
                     self?.settingsWindowController.show(section: .extensions)
                 },
-                onOpenLicenseSettings: { [weak self] in
-                    self?.closePopover(preservingFocusedWindowTarget: true)
-                    self?.settingsWindowController.show(section: .license)
-                },
                 onDismiss: { [weak self] in self?.closePopover() },
                 onQuit: {
                     NSApp.terminate(nil)
@@ -180,7 +170,6 @@ final class StatusBarController: NSObject {
         guard statusItem.button != nil else {
             return
         }
-        guard productActionsAreAvailableOrLicenseIsPresented() else { return }
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true, isManagedSectionAvailable {
             onManagedSectionToggleRequested?()
             return
@@ -196,7 +185,6 @@ final class StatusBarController: NSObject {
     }
 
     func showPopover() {
-        guard productActionsAreAvailableOrLicenseIsPresented() else { return }
         guard let button = statusItem.button, !popover.isShown else { return }
         let popoverInterval = DisplayPilotPerformanceTracer.begin("Popover-Open", budgetMilliseconds: 100)
         defer { DisplayPilotPerformanceTracer.end(popoverInterval) }
@@ -208,6 +196,7 @@ final class StatusBarController: NSObject {
         extensionPlatformStore.screenshotSessionController
             .prepareTargetApplication(NSWorkspace.shared.frontmostApplication)
         windowLayoutStore.prepareFocusedApplication(NSWorkspace.shared.frontmostApplication)
+        focusReturn.remember(NSWorkspace.shared.frontmostApplication)
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()

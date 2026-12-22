@@ -59,7 +59,10 @@ extension SQLiteClipboardRepository {
 
     func deleteAllSerialized() async throws {
         let connection = try preparedConnection()
-        let identifiers = try allHistoryItemIDs(connection: connection)
+        // Includes entries that retention already dropped here but that other devices still hold.
+        let identifiers = try Set(allHistoryItemIDs(connection: connection))
+            .union(syncedHistoryEntityIDs(connection: connection))
+            .sorted()
         try connection.transaction {
             try connection.execute("DELETE FROM clipboard_items", operation: "delete clipboard history")
             try connection.execute("DELETE FROM clipboard_stacks", operation: "delete clipboard stacks")
@@ -106,13 +109,24 @@ extension SQLiteClipboardRepository {
         for candidate in selected {
             references += try blobReferences(itemID: candidate.id, connection: connection)
         }
+        // Retention and quota are a property of this Mac: the eviction is never synced
+        // as a deletion. A queued upload is dropped, or it would be read as one.
         try connection.transaction {
             let statement = try connection.statement("DELETE FROM clipboard_items WHERE id = ?", operation: "cleanup item")
+            let dropUpload = try connection.statement(
+                """
+                DELETE FROM clipboard_sync_scope_changes
+                WHERE entity_type = 'historyItem' AND operation = 'upsert' AND entity_id = ?
+                """,
+                operation: "drop evicted history upload"
+            )
             for candidate in selected {
                 try statement.bind(candidate.id, at: 1)
                 _ = try statement.step()
                 try statement.reset()
-                try recordHistorySyncChange(id: candidate.id, operation: "delete", connection: connection)
+                try dropUpload.bind(candidate.id, at: 1)
+                _ = try dropUpload.step()
+                try dropUpload.reset()
             }
         }
         for reference in references { try await blobStore.delete(reference) }
@@ -145,6 +159,22 @@ extension SQLiteClipboardRepository {
             ))
         }
         return candidates
+    }
+
+    private func syncedHistoryEntityIDs(connection: ClipboardSQLiteConnection) throws -> [String] {
+        let statement = try connection.statement(
+            """
+            SELECT DISTINCT entity_id FROM clipboard_sync_scope_ledger
+            WHERE entity_type = 'historyItem' AND is_deleted = 0
+            """,
+            operation: "read synced clipboard history identifiers"
+        )
+        var identifiers: [String] = []
+        while try statement.step() {
+            guard let identifier = statement.text(at: 0) else { throw ClipboardDatabaseError.corrupt }
+            identifiers.append(identifier)
+        }
+        return identifiers
     }
 
     private func allHistoryItemIDs(connection: ClipboardSQLiteConnection) throws -> [String] {

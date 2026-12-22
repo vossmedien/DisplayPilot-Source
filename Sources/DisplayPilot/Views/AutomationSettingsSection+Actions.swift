@@ -20,26 +20,10 @@ extension AutomationSettingsSection {
             settingsStore: settingsStore,
             systemHealthStore: systemHealthStore,
             featureAccessProvider: { id in
-                guard commercialStateStore.allowsApplicationRuntime,
-                      commercialStateStore.allowsProductActions
-                else { return false }
-                return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-                    id,
-                    settings: settingsStore.settings
-                ) { descriptor in
-                    commercialStateStore.featureAccessState(for: descriptor).isAllowed
-                }
+                DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: settingsStore.settings)
             },
             featureMutationAccessProvider: { id in
-                guard commercialStateStore.allowsApplicationRuntime,
-                      commercialStateStore.allowsProductActions
-                else { return false }
-                return DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(
-                    id,
-                    settings: settingsStore.settings
-                ) { descriptor in
-                    commercialStateStore.featureAccessState(for: descriptor).isAllowed
-                }
+                DisplayPilotFeatureCatalog.hasConfigurationMutationAccess(id, settings: settingsStore.settings)
             }
         )
         Task { @MainActor in

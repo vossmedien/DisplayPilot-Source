@@ -14,12 +14,23 @@ actor ClipboardShelfPreviewService {
     private var cacheOrder: [String] = []
     private var inFlight: [String: InFlightPreview] = [:]
     private let sourceResolver = ClipboardVisualPreviewSourceResolver()
+    private let loadWebPreview: @Sendable (URL, Int) async -> CGImage?
 
-    init(maximumCachedImages: Int = 48) {
+    init(
+        maximumCachedImages: Int = 48,
+        loadWebPreview: @escaping @Sendable (URL, Int) async -> CGImage? = {
+            await ClipboardWebPreviewLoader.load(url: $0, maximumPixelSize: $1)
+        }
+    ) {
         self.maximumCachedImages = max(maximumCachedImages, 4)
+        self.loadWebPreview = loadWebPreview
     }
 
-    func preview(for item: ClipboardItem, maximumPixelSize: Int = 420) async -> CGImage? {
+    func preview(
+        for item: ClipboardItem,
+        maximumPixelSize: Int = 420,
+        allowsWebContent: Bool = false
+    ) async -> CGImage? {
         guard !Task.isCancelled else { return nil }
         if let cached = cache[item.id] { return cached }
         let operation: InFlightPreview
@@ -27,16 +38,17 @@ actor ClipboardShelfPreviewService {
             operation = existing
         } else {
             guard let source = sourceResolver.source(for: item) else { return nil }
+            if case .webpage = source, !allowsWebContent { return nil }
             let token = UUID()
             let pixelSize = max(maximumPixelSize, 64)
-            let task = Task.detached(priority: .userInitiated) {
+            let task = Task.detached(priority: .userInitiated) { [loadWebPreview] in
                 switch source {
                 case .embeddedImage(let data):
                     Self.decodeThumbnail(data: data, maximumPixelSize: pixelSize)
                 case .localFile(let url):
                     await Self.fileThumbnail(url: url, maximumPixelSize: pixelSize)
                 case .webpage(let url):
-                    await ClipboardWebPreviewLoader.load(url: url, maximumPixelSize: pixelSize)
+                    await loadWebPreview(url, pixelSize)
                 }
             }
             operation = InFlightPreview(token: token, task: task)

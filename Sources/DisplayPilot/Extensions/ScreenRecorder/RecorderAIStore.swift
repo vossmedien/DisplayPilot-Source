@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCore
 @preconcurrency import Speech
@@ -72,7 +71,6 @@ final class RecorderAIStore: ObservableObject {
     let connectionTester: RecorderAIConnectionTester
     let chunkExporter: RecorderAudioChunkExporter
     let whisperModelDirectory: URL?
-    let productAccessProvider: @MainActor (ProductCapability) -> Bool
     let checkpointStore = AnalysisCheckpointStore()
     var activeTask: Task<Void, Never>?
     var inspectedProjectURL: URL?
@@ -88,15 +86,13 @@ final class RecorderAIStore: ObservableObject {
         secretStore: RecorderAIKeychainSecretStore = RecorderAIKeychainSecretStore(),
         connectionTester: RecorderAIConnectionTester = RecorderAIConnectionTester(),
         chunkExporter: RecorderAudioChunkExporter = RecorderAudioChunkExporter(),
-        whisperModelDirectory: URL? = RecorderAIStore.defaultWhisperModelDirectory(),
-        productAccessProvider: @escaping @MainActor (ProductCapability) -> Bool = { _ in true }
+        whisperModelDirectory: URL? = RecorderAIStore.defaultWhisperModelDirectory()
     ) {
         self.defaults = defaults
         self.secretStore = secretStore
         self.connectionTester = connectionTester
         self.chunkExporter = chunkExporter
         self.whisperModelDirectory = whisperModelDirectory
-        self.productAccessProvider = productAccessProvider
         if let data = defaults.data(forKey: Self.settingsKey),
            var decoded = try? JSONDecoder().decode(RecorderAISettingsSnapshot.self, from: data) {
             if (decoded.localTranscriptionUpgradeVersion ?? 0) < 1 {

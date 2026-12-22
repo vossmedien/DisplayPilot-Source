@@ -12,7 +12,7 @@ final class PowerLeaseCoordinator: @unchecked Sendable {
     var active: ActivePowerLease?
     var lastFailure: PowerHelperFailure?
     var lowPowerAvailable = false
-    var isRemoving = false
+    var removal = PowerRemovalGate()
     var isInitialized = false
     private var watchdog: DispatchSourceTimer?
 
@@ -55,6 +55,7 @@ final class PowerLeaseCoordinator: @unchecked Sendable {
 
     func disconnected(_ connectionID: UUID) {
         queue.async { [self] in
+            removal.disconnected(connectionID)
             guard active?.connectionID == connectionID else { return }
             restore(reason: .appDisconnected)
         }
@@ -62,7 +63,7 @@ final class PowerLeaseCoordinator: @unchecked Sendable {
 
     func terminate(_ completion: @escaping @Sendable () -> Void) {
         queue.async { [self] in
-            isRemoving = true
+            removal.terminate()
             restore(reason: .appDisconnected)
             completion()
         }
@@ -79,7 +80,7 @@ final class PowerLeaseCoordinator: @unchecked Sendable {
                 lowPowerAvailable = try backend.snapshot().lowPowerAvailable
             }
         case .begin:
-            guard !isRemoving, active == nil, record == nil else { throw PowerHelperFailure.alreadyManaged }
+            guard !removal.isRemoving, active == nil, record == nil else { throw PowerHelperFailure.alreadyManaged }
             guard let sessionID = request.sessionID, let options = request.options,
                   options.isValid, request.extensionSeconds == nil else { throw PowerHelperFailure.invalidRequest }
             try begin(sessionID: sessionID, options: options, owner: owner, connectionID: connectionID, isConnected: isConnected)
@@ -99,9 +100,12 @@ final class PowerLeaseCoordinator: @unchecked Sendable {
         case .prepareForRemoval:
             guard request.options == nil, request.extensionSeconds == nil else { throw PowerHelperFailure.invalidRequest }
             if let active, active.owner != owner { throw PowerHelperFailure.notSessionOwner }
-            isRemoving = true
+            removal.begin(requestedBy: connectionID)
             restore(reason: nil)
-            if record != nil { throw PowerHelperFailure.restorationPending }
+            if record != nil {
+                removal.abandon()
+                throw PowerHelperFailure.restorationPending
+            }
         }
     }
 

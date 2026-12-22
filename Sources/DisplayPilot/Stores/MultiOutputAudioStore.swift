@@ -21,16 +21,26 @@ final class MultiOutputAudioStore: ObservableObject {
     static let defaultsKey = "displayPilot.audio.multiOutput.v1"
     static let trimRange: ClosedRange<Double> = -300...300
 
-    @Published private(set) var devices: [AudioOutputDevice] = []
+    @Published var devices: [AudioOutputDevice] = []
     @Published private(set) var state: PersistedState
     @Published private(set) var isActive = false
-    @Published private(set) var isWorking = false
-    @Published var isCalibrating = false
+    @Published var isWorking = false
+    @Published var isCalibrating = false {
+        didSet {
+            // A device change during calibration was deliberately left alone.
+            guard oldValue, !isCalibrating else { return }
+            Task { [weak self] in await self?.reconcileActiveDevices() }
+        }
+    }
     @Published var lastError: String?
     @Published var lastMessage: String?
 
     private let defaults: UserDefaults
-    var router: AudioRouter { AudioRouter.shared }
+    let routing: any MultiOutputRouting
+    let hardware: any AudioOutputLevelControlling
+    /// Selected devices and their CoreAudio IDs the engine was started with.
+    var activeDevices: [String: UInt32] = [:]
+    var isTerminating = false
     let calibrator = AudioLatencyCalibrator()
     var calibrationTask: Task<Void, Never>?
     var deviceChangeListener: AudioObjectPropertyListenerBlock?
@@ -38,8 +48,14 @@ final class MultiOutputAudioStore: ObservableObject {
     /// Set at launch: TVs whose own volume DisplayPilot controls (webOS).
     weak var externalOutputVolume: (any ExternalOutputVolumeControlling)?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        routing: any MultiOutputRouting = AudioRouter.shared,
+        hardware: any AudioOutputLevelControlling = CoreAudioOutputLevels()
+    ) {
         self.defaults = defaults
+        self.routing = routing
+        self.hardware = hardware
         state = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(PersistedState.self, from: $0) } ?? PersistedState()
     }
@@ -60,8 +76,8 @@ final class MultiOutputAudioStore: ObservableObject {
                 MultiOutputAudioService.removeLegacyDevice(restoringDefault: legacyDefault)
                 return MultiOutputAudioService.connectedOutputDevices()
             }.value
-            self.devices = devices
             if legacyDefault != nil { updateState { $0.previousDefaultOutputUID = nil } }
+            await apply(devices: devices)
         }
     }
 
@@ -107,29 +123,16 @@ final class MultiOutputAudioStore: ObservableObject {
     /// Starts playing on the selected devices; true once they play.
     @discardableResult
     func startPlayback() async -> Bool {
-        guard selectedConnectedDevices.count >= 2, !isWorking, !isActive else { return isActive }
+        guard selectedConnectedDevices.count >= 2, !isWorking, !isActive, !isTerminating else { return isActive }
         let selected = selectedConnectedDevices
-        let outputs = selected.map(output(for:))
-        // The built-in output has the steadiest clock, so it drives capture when selected.
-        let plan = AudioRouter.MultiOutputPlan(
-            outputs: outputs,
-            clockDeviceUID: (selected.first(where: \.isBuiltIn) ?? selected[0]).uid
-        )
+        let plan = plan(for: selected)
         applyMasterGain()
-        // A restore left over from an interrupted session must win over the
-        // volumes that session itself raised to 100 %.
-        let savedVolumes = state.previousHardwareVolumeByUID
-        let uids = outputs.map(\.uid)
         isWorking = true
         lastError = nil
         defer { isWorking = false }
-        let prepared = await Task.detached(priority: .userInitiated) {
-            let unmuted = MultiOutputAudioService.setMuted(false, uids: uids)
-            let raised = Self.equalizeHardwareVolumes(uids: uids)
-            return (unmuted: unmuted, volumes: raised.merging(savedVolumes) { _, saved in saved })
-        }.value
+        await raiseLevels(uids: plan.outputs.map(\.uid))
         do {
-            var failed = try await router.startMultiOutput(plan)
+            var failed = try await routing.startMultiOutput(plan, forceRestart: false)
             var renegotiated = false
             // A stuck HDMI/DisplayPort audio channel recovers after renegotiating the link.
             let stuckDisplays = DisplayAudioLinkRecovery.displayIDs(forAudioUIDs: failed)
@@ -137,13 +140,10 @@ final class MultiOutputAudioStore: ObservableObject {
                 await Task.detached(priority: .userInitiated) {
                     DisplayAudioLinkRecovery.renegotiate(stuckDisplays)
                 }.value
-                failed = try await router.startMultiOutput(plan, forceRestart: true)
+                failed = try await routing.startMultiOutput(plan, forceRestart: true)
                 renegotiated = true
             }
-            updateState {
-                $0.unmutedUIDs = Array(Set($0.unmutedUIDs + prepared.unmuted))
-                $0.previousHardwareVolumeByUID = prepared.volumes
-            }
+            activeDevices = Self.identities(of: selected)
             setActive(true)
             let playing = selected.filter { !failed.contains($0.uid) }
             lastMessage = [
@@ -155,11 +155,8 @@ final class MultiOutputAudioStore: ObservableObject {
             ].compactMap { $0 }.joined(separator: " ")
             return true
         } catch {
-            await router.stopMultiOutput()
-            await Task.detached(priority: .userInitiated) {
-                MultiOutputAudioService.setMuted(true, uids: prepared.unmuted)
-                Self.restoreHardwareVolumes(prepared.volumes)
-            }.value
+            await routing.stopMultiOutput()
+            await restorePendingLevels()
             await restoreExternalVolumes()
             lastError = error.localizedDescription
             return false
@@ -168,29 +165,32 @@ final class MultiOutputAudioStore: ObservableObject {
 
     func deactivate() {
         guard !isWorking else { return }
+        Task { await stopPlayback() }
+    }
+
+    func stopPlayback() async {
+        guard !isWorking else { return }
         let calibration = calibrationTask
         calibration?.cancel()
-        let unmuted = state.unmutedUIDs
-        let volumes = state.previousHardwareVolumeByUID
         isWorking = true
         lastError = nil
-        Task {
-            // A running calibration may still write the TV; restore after it stopped.
-            await calibration?.value
-            await router.stopMultiOutput()
-            await Task.detached(priority: .userInitiated) {
-                MultiOutputAudioService.setMuted(true, uids: unmuted)
-                Self.restoreHardwareVolumes(volumes)
-            }.value
-            await restoreExternalVolumes()
-            updateState {
-                $0.unmutedUIDs = []
-                $0.previousHardwareVolumeByUID = [:]
-            }
-            setActive(false)
-            lastMessage = L10n.string("audio.multiOutput.inactive", "Mehrfachausgabe beendet, normale Ausgabe aktiv.")
-            isWorking = false
-        }
+        // A running calibration may still write the TV; restore after it stopped.
+        await calibration?.value
+        await routing.stopMultiOutput()
+        await restorePendingLevels()
+        await restoreExternalVolumes()
+        activeDevices = [:]
+        setActive(false)
+        lastMessage = L10n.string("audio.multiOutput.inactive", "Mehrfachausgabe beendet, normale Ausgabe aktiv.")
+        isWorking = false
+    }
+
+    func plan(for selected: [AudioOutputDevice]) -> AudioRouter.MultiOutputPlan {
+        // The built-in output has the steadiest clock, so it drives capture when selected.
+        .init(
+            outputs: selected.map(output(for:)),
+            clockDeviceUID: (selected.first(where: \.isBuiltIn) ?? selected[0]).uid
+        )
     }
 
     /// Volume keys steer the shared level of all devices while playing together.
@@ -219,7 +219,7 @@ final class MultiOutputAudioStore: ObservableObject {
 
     func applyOutputs() {
         guard isActive else { return }
-        for device in selectedConnectedDevices { router.updateOutput(output(for: device)) }
+        for device in selectedConnectedDevices { routing.updateOutput(output(for: device)) }
     }
 
     private func setActive(_ active: Bool) {

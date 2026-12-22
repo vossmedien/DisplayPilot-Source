@@ -1,5 +1,4 @@
 import Foundation
-import LicenseCore
 import RecorderAI
 
 extension RecorderAIStore {

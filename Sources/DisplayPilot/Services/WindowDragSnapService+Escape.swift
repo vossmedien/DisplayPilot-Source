@@ -83,7 +83,7 @@ extension WindowDragSnapService {
 
     func cancelDragWithEscape() {
         guard dragStartLocation != nil || eventTapState.inputSnapshot().isPointerGestureActive else { return }
-        // Run synchronously on the tap's main run loop, before a following
+        // Run synchronously on the main actor, before a following
         // mouse-up can validate the old dwell or queued drags can reopen it.
         cancelInterruptedGesture()
     }

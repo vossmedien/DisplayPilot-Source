@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+allowBuilds:
+  argon2: true
+  esbuild: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - '@astrojs/internal-helpers@0.10.4'
+  - '@astrojs/markdown-satteri@0.3.7'
+  - '@astrojs/react@6.0.4'
+  - '@fastify/helmet@13.1.1'
+  - astro@7.2.4

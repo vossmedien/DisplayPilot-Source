@@ -6,9 +6,9 @@ DisplayPilot bündelt Monitor-Helligkeitssteuerung (DDC/CI), Fensterlayouts auf 
 
 ## DisplayPilot für Mac laden
 
-[DMG für Apple Silicon laden](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.1.1/DisplayPilot-0.1.1-macOS-arm64.dmg) · [SHA-256](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.1.1/SHA256SUMS.txt) · [Versionsverlauf](https://displaypilot-mac.vossmedien.de/#changelog)
+[DMG für Apple Silicon laden](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.2.0/DisplayPilot-0.2.0-macOS-arm64.dmg) · [SHA-256](https://github.com/vossmedien/DisplayPilot-Source/releases/download/v0.2.0/SHA256SUMS.txt) · [Versionsverlauf](https://displaypilot-mac.vossmedien.de/#changelog)
 
-Ab macOS 26. Öffne das DMG und ziehe DisplayPilot nach „Programme“. Falls du die fehlerhafte Ausgabe 0.1.0 geladen hast, ersetze sie durch 0.1.1 oder neuer.
+Ab macOS 26. Öffne das DMG und ziehe DisplayPilot nach „Programme“. Alle Funktionen sind frei nutzbar, ohne Konto und ohne Lizenzschlüssel.
 
 [Mac download and release history in English](https://displaypilot-mac.vossmedien.de/?lang=en#changelog)
 
@@ -23,6 +23,13 @@ swift build -c release --force-resolved-versions
 ```
 
 Die gebauten Binaries liegen anschließend im Ausgabeordner von `swift build -c release --show-bin-path`.
+
+## Was in diesem Repository liegt
+
+- `Sources/` und `Modules/`: die Mac-App.
+- [`sync-server/`](sync-server/README.md): der verschlüsselte Geräte-Abgleich zum Selbstbetreiben. Der Server sieht nur verschlüsselte Inhalte.
+- [`hub/`](hub/README.md): der Video-Hub zum Selbstbetreiben für eigene Aufnahmen.
+- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): das Benutzerhandbuch.
 
 ## Mitwirken & Forks
 

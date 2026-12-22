@@ -78,7 +78,6 @@ extension RecorderProjectEditorStore {
         touchDocument: Bool = true,
         _ operation: (inout RecorderProjectDocument) throws -> Result
     ) throws -> Result {
-        try requireEditingAccess()
         guard let current = document else { throw RecorderProjectEditorStoreError.projectNotLoaded }
         var candidate = current
         do {

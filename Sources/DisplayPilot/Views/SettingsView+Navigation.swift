@@ -11,12 +11,9 @@ extension SettingsView {
     }
 
     func navigate(to section: SettingsSection, featureID: DisplayPilotFeatureID? = nil) {
-        let permitted = Self.permittedInitialSection(
-            section, allowsApplicationRuntime: commercialStateStore.allowsApplicationRuntime
-        ) ?? defaultSection
-        expandedGroups.insert(SettingsNavigationPolicy.group(containing: permitted))
-        selectedFeatureID = permitted == section ? featureID : nil
-        selectedSection = permitted
+        expandedGroups.insert(SettingsNavigationPolicy.group(containing: section))
+        selectedFeatureID = featureID
+        selectedSection = section
     }
 
     func openFeatureSettings(_ descriptor: DisplayPilotFeatureDescriptor) {

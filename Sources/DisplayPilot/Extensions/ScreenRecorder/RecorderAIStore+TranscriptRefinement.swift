@@ -3,10 +3,6 @@ import RecorderCore
 
 extension RecorderAIStore {
     func startTranscriptRefinement(editor: RecorderProjectEditorStore) {
-        guard productAccessProvider(.transcribeOrAnalyze) else {
-            jobState = .failed("Die lokale Transkriptbereinigung benötigt eine aktive Recorder-Lizenz.")
-            return
-        }
         guard !jobState.isRunning,
               foundationModelsAvailability.isAvailable,
               let document = editor.document,

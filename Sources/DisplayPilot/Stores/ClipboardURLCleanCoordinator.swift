@@ -84,6 +84,7 @@ final class ClipboardURLCleanCoordinator: ObservableObject {
         let expectedChangeCount = preview.sourceChangeCount ?? snapshot.changeCount
         guard let newChangeCount = transaction.replaceText(
             preview.result.cleaned,
+            replacing: preview.result.original,
             ifCurrentChangeCount: expectedChangeCount
         ) else {
             error = L10n.string(

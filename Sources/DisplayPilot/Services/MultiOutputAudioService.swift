@@ -7,6 +7,8 @@ struct AudioOutputDevice: Identifiable, Equatable, Hashable, Sendable {
     let isBuiltIn: Bool
     /// Reported output path latency (device, safety offset, buffer, stream).
     let reportedLatencyMilliseconds: Double
+    /// Changes when a device reconnects under the same UID.
+    var objectID: AudioObjectID = 0
 
     var id: String { uid }
 }
@@ -47,7 +49,8 @@ enum MultiOutputAudioService {
                 uid: uid,
                 name: name,
                 isBuiltIn: transport == kAudioDeviceTransportTypeBuiltIn,
-                reportedLatencyMilliseconds: reportedLatencyMilliseconds(deviceID)
+                reportedLatencyMilliseconds: reportedLatencyMilliseconds(deviceID),
+                objectID: deviceID
             )
         }
     }

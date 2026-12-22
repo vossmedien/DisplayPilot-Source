@@ -1,5 +1,34 @@
 import AppKit
 
+/// Waits for cleanup during quit, but never longer than `timeout`: a hung
+/// window or audio server must not keep the app from terminating.
+@MainActor
+enum TerminationCleanup {
+    static func run(timeout: Duration, _ operation: @escaping @MainActor () async -> Void) async {
+        let finish = SingleResume()
+        await withCheckedContinuation { continuation in
+            finish.continuation = continuation
+            Task { @MainActor in
+                await operation()
+                finish.resume()
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                finish.resume()
+            }
+        }
+    }
+
+    private final class SingleResume {
+        var continuation: CheckedContinuation<Void, Never>?
+
+        func resume() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+}
+
 @MainActor
 private final class ApplicationTerminationDrain {
     static let shared = ApplicationTerminationDrain()
@@ -23,6 +52,8 @@ private final class ApplicationTerminationDrain {
             let canTerminate = await delegate.container.extensionPlatformStore
                 .prepareForApplicationTermination()
             if canTerminate {
+                // Only now, when the quit can no longer be refused.
+                await delegate.handBackForeignStateBeforeTermination()
                 await delegate.container.extensionPlatformStore.stop()
             }
             self.isPending = false
@@ -33,15 +64,28 @@ private final class ApplicationTerminationDrain {
 }
 
 extension AppDelegate {
+    /// Parked windows and raised audio levels outlive the process. This runs
+    /// before `applicationWillTerminate`, whose suspend barrier blocks both.
+    func handBackForeignStateBeforeTermination() async {
+        await TerminationCleanup.run(timeout: .seconds(3)) { [weak self] in
+            guard let self, !container.windowTabGroupStore.groups.isEmpty else { return }
+            windowTabGroupCoordinator?.stop(revealsWindows: true)
+            await container.windowTabGroupStore.revealForTermination()
+        }
+        await TerminationCleanup.run(timeout: .seconds(3)) {
+            await MultiOutputAudioStore.shared.prepareForTermination()
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         guard !rejectedDuplicateLaunch else { return }
         sessionSecurityCoordinator?.handle(.applicationWillTerminate)
         container.settingsStore.flushPendingPersistence()
-        container.commercialStateStore.stopRuntimeMonitoring()
         container.adaptiveDisplayStore.stop()
         displayRefreshCoordinator.cancel()
         stopTransientOverlays()
         focusedMediaKeyService?.stop()
+        dimmingStore?.restoreCursorVisibility()
         windowSwitcherCoordinator?.stop()
         menuBarControlCoordinator?.stop()
         container.clipboardCaptureStore.stop()

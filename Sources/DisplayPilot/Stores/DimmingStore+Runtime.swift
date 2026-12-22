@@ -34,6 +34,7 @@ extension DimmingStore {
         for display in displays {
             service.applyVisualBrightness(1.0, to: display.id)
         }
+        service.restoreCursorVisibility()
     }
 
     func resumeAfterFeatureAccess() {
@@ -55,6 +56,10 @@ extension DimmingStore {
     func finishWorkspaceRecovery() {
         guard !hasStandardDisplayControlAccess else { return }
         suspendForFeatureAccess()
+    }
+
+    func restoreCursorVisibility() {
+        service.restoreCursorVisibility()
     }
 
     func restorePendingVisualBrightnessValues() {

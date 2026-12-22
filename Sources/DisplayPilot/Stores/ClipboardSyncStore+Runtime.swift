@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 extension ClipboardSyncStore {
     func start() {
+        CloudKitClipboardSyncService.purgeLeftoverAssetsOnce()
         guard settingsCancellable == nil,
               !isPrivacySuspended,
               hasOperationalAccess() else { return }
@@ -70,6 +71,13 @@ extension ClipboardSyncStore {
     }
 
     func scheduleSync(delay: Duration) {
+        // Cancelling would abort an upload in flight and, with frequent copies,
+        // never let one finish. Run once more afterwards instead.
+        if runningSyncGeneration == generation {
+            followUpSyncDelay = min(delay, followUpSyncDelay ?? delay)
+            return
+        }
+        followUpSyncDelay = nil
         generation += 1
         let targetGeneration = generation
         let priorSync = syncTask
@@ -79,6 +87,7 @@ extension ClipboardSyncStore {
             await priorSync?.value
             do { try await Task.sleep(for: delay) } catch { return }
             guard !Task.isCancelled else { return }
+            self?.runningSyncGeneration = targetGeneration
             await self?.runSync(generation: targetGeneration)
         }
     }
@@ -86,6 +95,8 @@ extension ClipboardSyncStore {
     private func syncTaskDidFinish(generation targetGeneration: Int) {
         guard targetGeneration == generation else { return }
         syncTask = nil
+        runningSyncGeneration = nil
+        if let delay = followUpSyncDelay { scheduleSync(delay: delay) }
     }
 
     func runSync(generation: Int) async {

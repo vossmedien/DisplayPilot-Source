@@ -1,7 +1,9 @@
+import AppKit
 import SwiftUI
 
 struct WindowDragToEdgeSettingsControls: View {
     @Binding var settings: WindowManagementSettings
+    @State private var overlapsSystemTiling = false
 
     var body: some View {
         Group {
@@ -25,6 +27,20 @@ struct WindowDragToEdgeSettingsControls: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                    if overlapsSystemTiling {
+                        Label(
+                            L10n.string(
+                                "windows.snap.drag.systemTiling",
+                                "Das macOS-Kanten-Snapping ist eingeschaltet, beide reagieren auf dasselbe Ziehen. Schalte es in den Systemeinstellungen unter „Schreibtisch & Dock“ > „Fenster“ aus oder lass Drag-to-Edge ausgeschaltet."
+                            ),
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("window-drag-snap-system-tiling-hint")
+                    }
 
                     HStack(spacing: 10) {
                         Text(L10n.string("windows.snap.drag.threshold.label", "Randzone"))
@@ -134,6 +150,11 @@ struct WindowDragToEdgeSettingsControls: View {
                     }
                 }
                 .padding(.leading, 2)
+                .onAppear { overlapsSystemTiling = SystemEdgeTiling.isEnabled() }
+                // The user changes this in System Settings and then returns.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    overlapsSystemTiling = SystemEdgeTiling.isEnabled()
+                }
             }
         }
     }

@@ -6,11 +6,11 @@ extension AppDelegate {
     func registerSessionSecurityParticipants(
         with coordinator: SessionSecurityCoordinator
     ) {
-        let commercial = container.commercialStateStore
+        let updates = container.updateService
         coordinator.register(.init(
-            identifier: SessionSecurityParticipantID.commercialNetwork,
-            beginSuspension: { [weak commercial] in
-                commercial?.beginSessionSecurityNetworkSuspension()
+            identifier: SessionSecurityParticipantID.updateNetwork,
+            beginSuspension: { [weak updates] in
+                updates?.beginSessionSecuritySuspension()
             },
             resume: {}
         ))

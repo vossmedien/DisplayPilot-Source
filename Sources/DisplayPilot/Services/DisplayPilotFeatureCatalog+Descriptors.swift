@@ -30,8 +30,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .extendedResolutions,
             settingsSection: .displays,
-            dependencies: [.displayControl],
-            minimumTier: .pro
+            dependencies: [.displayControl]
         ),
         DisplayPilotFeatureDescriptor(
             id: .inputProfiles,
@@ -60,8 +59,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .inputs,
-            dependencies: [.inputProfiles],
-            minimumTier: .pro
+            dependencies: [.inputProfiles]
         ),
         DisplayPilotFeatureDescriptor(
             id: .displayPower,
@@ -89,8 +87,7 @@ extension DisplayPilotFeatureCatalog {
             resources: [],
             permissions: [],
             activationTarget: .persistentOverride(defaultEnabled: true),
-            settingsSection: .workspaces,
-            minimumTier: .pro
+            settingsSection: .workspaces
         ),
         DisplayPilotFeatureDescriptor(
             id: .workspaceAutopilot,
@@ -105,8 +102,7 @@ extension DisplayPilotFeatureCatalog {
             permissions: [],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .workspaces,
-            dependencies: [.workspaces],
-            minimumTier: .pro
+            dependencies: [.workspaces]
         ),
         DisplayPilotFeatureDescriptor(
             id: .windowManagement,
@@ -137,8 +133,7 @@ extension DisplayPilotFeatureCatalog {
             ],
             activationTarget: .persistentOverride(defaultEnabled: true),
             settingsSection: .windows,
-            dependencies: [.windowManagement],
-            minimumTier: .pro
+            dependencies: [.windowManagement]
         ),
         DisplayPilotFeatureDescriptor(
             id: .automation,
@@ -152,8 +147,7 @@ extension DisplayPilotFeatureCatalog {
             resources: [.globalHotKey, .systemEventObservation],
             permissions: [],
             activationTarget: .persistentOverride(defaultEnabled: true),
-            settingsSection: .automation,
-            minimumTier: .pro
+            settingsSection: .automation
         ),
         DisplayPilotFeatureDescriptor(
             id: .commandPalette,

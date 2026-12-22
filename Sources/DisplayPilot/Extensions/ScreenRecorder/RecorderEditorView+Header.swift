@@ -61,16 +61,7 @@ extension RecorderEditorView {
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(!editor.isDirty || editor.isSaving || !workspace.canEditProject)
             }
-            if !workspace.allows(.editProject) {
-                StatusMessageView(
-                    message: L10n.string(
-                        "recorder.license.editorReadOnly",
-                        "Dieses Projekt bleibt les- und exportierbar. Änderungen benötigen nach Trial-Ablauf eine aktive Lizenz."
-                    ),
-                    style: .warning,
-                    showsCopyButton: false
-                )
-            } else if workspace.selectedProjectRequiresRecoveryReview {
+            if workspace.selectedProjectRequiresRecoveryReview {
                 StatusMessageView(
                     message: L10n.string(
                         "recorder.library.recoveryCheckFailed.detail",

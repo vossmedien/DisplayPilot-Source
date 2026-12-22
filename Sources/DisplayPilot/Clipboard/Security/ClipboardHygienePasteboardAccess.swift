@@ -66,12 +66,19 @@ final class NativeClipboardHygienePasteboardAccess: ClipboardHygienePasteboardAc
         _ text: String,
         ifMatches identity: ClipboardHygienePasteboardIdentity
     ) -> ClipboardHygienePasteboardSnapshot? {
-        guard snapshot().identity == identity else { return nil }
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
-        item.setString(UUID().uuidString, forType: ClipboardPasteboardTypes.selfWrite)
+        let current = snapshot()
+        guard current.identity == identity else { return nil }
+        let preserved = current.text.flatMap {
+            ClipboardURLPasteboardRewrite.items(
+                on: pasteboard, replacing: $0.trimmingCharacters(in: .whitespacesAndNewlines), with: text
+            )
+        }
+        let plain = NSPasteboardItem()
+        plain.setString(text, forType: .string)
+        let items = preserved ?? [plain]
+        items.first?.setString(UUID().uuidString, forType: ClipboardPasteboardTypes.selfWrite)
         pasteboard.clearContents()
-        guard pasteboard.writeObjects([item]) else { return nil }
+        guard pasteboard.writeObjects(items) else { return nil }
         return snapshot()
     }
 }

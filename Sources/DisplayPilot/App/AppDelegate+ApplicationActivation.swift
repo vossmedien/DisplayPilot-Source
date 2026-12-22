@@ -15,7 +15,6 @@ extension AppDelegate {
         container.permissionStore.refresh(inputSwitchStore: container.inputSwitchStore)
         synchronizeSessionSecurityAfterApplicationActivation()
         guard sessionSecurityCoordinator?.requireSensitiveAction() == true else { return }
-        guard container.commercialStateStore.allowsApplicationRuntime else { return }
         configureFocusedMediaKeys()
         configureWindowDragSnap()
         configureWindowTabGroups()

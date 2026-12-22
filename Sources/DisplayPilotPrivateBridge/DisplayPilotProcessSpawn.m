@@ -162,7 +162,16 @@ int32_t DPSpawnProcessInNewProcessGroup(
             current_directory.fileSystemRepresentation
         ));
     }
-    short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT;
+    // Dispatch workers block signals and children inherit that. Without a clean
+    // mask a child never sees SIGTERM and can only be killed.
+    sigset_t no_signals;
+    sigset_t all_signals;
+    sigemptyset(&no_signals);
+    sigfillset(&all_signals);
+    DP_REQUIRE(posix_spawnattr_setsigmask(&attributes, &no_signals));
+    DP_REQUIRE(posix_spawnattr_setsigdefault(&attributes, &all_signals));
+    short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT
+        | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
     DP_REQUIRE(posix_spawnattr_setpgroup(&attributes, 0));
     DP_REQUIRE(posix_spawnattr_setflags(&attributes, flags));
 
@@ -234,6 +243,12 @@ static void DPSleepMilliseconds(uint32_t milliseconds)
     }
 }
 
+/// Real time, because macOS stretches short sleeps of low-priority threads.
+static uint64_t DPUptimeMilliseconds(void)
+{
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000000ULL;
+}
+
 int32_t DPTerminateSpawnedProcessGroup(
     int32_t process_group_id,
     uint32_t termination_grace_milliseconds
@@ -250,14 +265,9 @@ int32_t DPTerminateSpawnedProcessGroup(
     }
 
     const uint32_t polling_interval_milliseconds = 10;
-    uint32_t elapsed_milliseconds = 0;
-    while (elapsed_milliseconds < termination_grace_milliseconds) {
-        uint32_t remaining_milliseconds = termination_grace_milliseconds - elapsed_milliseconds;
-        uint32_t delay = remaining_milliseconds < polling_interval_milliseconds
-            ? remaining_milliseconds
-            : polling_interval_milliseconds;
-        DPSleepMilliseconds(delay);
-        elapsed_milliseconds += delay;
+    const uint64_t grace_deadline = DPUptimeMilliseconds() + termination_grace_milliseconds;
+    while (DPUptimeMilliseconds() < grace_deadline) {
+        DPSleepMilliseconds(polling_interval_milliseconds);
         error = DPSignalSpawnedProcessGroup(process_group_id, 0);
         if (error == ESRCH) {
             return 0;
@@ -274,9 +284,8 @@ int32_t DPTerminateSpawnedProcessGroup(
     if (error != 0) {
         return error;
     }
-    const uint32_t kill_poll_limit_milliseconds = 2000;
-    uint32_t kill_poll_elapsed_milliseconds = 0;
-    while (kill_poll_elapsed_milliseconds < kill_poll_limit_milliseconds) {
+    const uint64_t kill_deadline = DPUptimeMilliseconds() + 2000;
+    while (DPUptimeMilliseconds() < kill_deadline) {
         error = DPSignalSpawnedProcessGroup(process_group_id, 0);
         if (error == ESRCH) {
             return 0;
@@ -285,7 +294,6 @@ int32_t DPTerminateSpawnedProcessGroup(
             return error;
         }
         DPSleepMilliseconds(polling_interval_milliseconds);
-        kill_poll_elapsed_milliseconds += polling_interval_milliseconds;
     }
     return ETIMEDOUT;
 }

@@ -4,7 +4,6 @@ import SwiftUI
 struct FeatureSetupView: View {
     @ObservedObject var store: FeatureSetupStore
     @ObservedObject var permissionStore: PermissionStore
-    @ObservedObject var commercialStore: CommercialStateStore
     let inputSwitchStore: InputSwitchStore
     let onClose: () -> Void
     let onOpenSettings: (SettingsSection) -> Void
@@ -120,7 +119,6 @@ struct FeatureSetupView: View {
         HStack(spacing: 12) {
             Button(L10n.string("onboarding.skip", "Später einrichten")) { store.skip(); onClose() }
                 .buttonStyle(.plain).foregroundStyle(.purple)
-                .disabled(!store.canConfigure)
                 .accessibilityIdentifier("feature-setup-skip")
             Spacer(minLength: 8)
             Button(L10n.string("common.back", "Zurück")) {

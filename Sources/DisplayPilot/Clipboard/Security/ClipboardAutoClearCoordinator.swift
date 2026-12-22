@@ -26,6 +26,9 @@ final class ClipboardAutoClearCoordinator {
     var monitorTask: Task<Void, Never>?
     var clearTask: Task<Void, Never>?
     var automaticCleanTask: Task<Void, Never>?
+    /// Survives lock, sleep and settings changes; the countdown started at the copy.
+    var pendingTimedClear: (identity: ClipboardHygienePasteboardIdentity, observedAt: Date)?
+    var now: @MainActor () -> Date = { Date() }
     var lastObservedIdentity: ClipboardHygienePasteboardIdentity?
     var settingsCancellable: AnyCancellable?
     var cleanURLAvailabilityCancellable: AnyCancellable?
@@ -93,6 +96,7 @@ final class ClipboardAutoClearCoordinator {
         automaticCleanTask?.cancel()
         automaticCleanTask = nil
         lastObservedIdentity = nil
+        if !clipboard.hygiene.isTimedAutoClearEnabled { pendingTimedClear = nil }
         reconcileClipboardOperationObservation(using: clipboard)
         guard isRunning,
               !isSessionSecuritySuspended,
@@ -101,7 +105,12 @@ final class ClipboardAutoClearCoordinator {
                 || (clipboard.hygiene.automaticallyCleansURLs
                     && featureRuntimeAccessProvider(.clipboardCleanURL))
         else { return }
-        lastObservedIdentity = pasteboard.snapshot().identity
+        let current = pasteboard.snapshot()
+        lastObservedIdentity = current.identity
+        if !preservingTimedClear, pendingTimedClear?.identity == current.identity {
+            // The settings publisher fires before the store holds the new value.
+            scheduleTimedClear(for: current, hygiene: clipboard.hygiene)
+        }
         monitorTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -174,6 +183,7 @@ final class ClipboardAutoClearCoordinator {
         let current = pasteboard.snapshot()
         guard current.identity != lastObservedIdentity else { return }
         lastObservedIdentity = current.identity
+        pendingTimedClear = nil
         clearTask?.cancel()
         automaticCleanTask?.cancel()
         let settings = settingsStore.settings.clipboard.hygiene

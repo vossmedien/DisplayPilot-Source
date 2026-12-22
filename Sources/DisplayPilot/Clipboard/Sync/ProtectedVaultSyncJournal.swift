@@ -14,6 +14,8 @@ struct ProtectedVaultSyncJournal: Codable, Sendable {
         var isPending: Bool
         var transportRevision: String?
         var transportMetadata: Data?
+        /// Dropped or never stored by this Mac: absent locally without being deleted.
+        var isEvicted: Bool?
     }
 }
 

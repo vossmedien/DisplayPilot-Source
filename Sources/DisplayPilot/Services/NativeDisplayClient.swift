@@ -154,6 +154,7 @@ struct NativeDisplayClient: DisplayControlling {
         isEnabled: Bool,
         in config: CGDisplayConfigRef
     ) throws {
+        if isEnabled { SwitchedOffDisplayLedger.record(displayID, isEnabled: true) }
         guard DisplayEnabledStateWrite.isRequired(
             isEnabled: isEnabled,
             isOnline: CGDisplayIsOnline(displayID) != 0
@@ -164,5 +165,6 @@ struct NativeDisplayClient: DisplayControlling {
         guard error == .success else {
             throw NativeDisplayError.configurationFailed(error)
         }
+        if !isEnabled { SwitchedOffDisplayLedger.record(displayID, isEnabled: false) }
     }
 }

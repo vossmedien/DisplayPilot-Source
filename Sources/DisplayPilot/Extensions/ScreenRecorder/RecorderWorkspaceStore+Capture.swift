@@ -2,7 +2,6 @@
 import AppKit
 import AVFoundation
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCapture
 import RecorderCore
@@ -53,6 +52,9 @@ extension RecorderWorkspaceStore {
         metricsTask = Task { @MainActor [weak self] in
             while !Task.isCancelled, let self, let session = self.activeSession {
                 let snapshot = await session.metrics()
+                if snapshot.microphoneDisconnected, !self.metrics.microphoneDisconnected {
+                    self.reportMicrophoneDisconnected()
+                }
                 self.metrics = snapshot
                 if let interruptionCode = snapshot.interruptionCode {
                     await self.handleSessionInterruption(code: interruptionCode)
@@ -61,6 +63,16 @@ extension RecorderWorkspaceStore {
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
+    }
+
+    func reportMicrophoneDisconnected() {
+        let title = L10n.string("recorder.microphone.disconnected.title", "Mikrofon getrennt")
+        let message = L10n.string(
+            "recorder.microphone.disconnected.detail",
+            "Die Aufnahme läuft weiter, ab jetzt ohne Mikrofonton."
+        )
+        errorMessage = message
+        noticePresenter(title, message)
     }
 
     func handleSessionInterruption(code: String) async {

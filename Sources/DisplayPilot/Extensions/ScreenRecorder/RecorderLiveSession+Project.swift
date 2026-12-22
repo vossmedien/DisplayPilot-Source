@@ -134,33 +134,6 @@ extension RecorderLiveSession {
         segmentRotationTask = nil
     }
 
-    func rotateSegmentForRecoveryCheckpoint() async {
-        guard state == .recording else { return }
-        do {
-            try await stopCaptureSources()
-            guard state == .recording else { return }
-            let boundary = try await segmentBoundary()
-            guard state == .recording else { return }
-            _ = try await timeline.pause(at: boundary)
-            guard state == .recording else { return }
-            try await finalizeCurrentSegment()
-            guard state == .recording else { return }
-            try await recovery.markPaused(now: Date())
-            guard state == .recording else { return }
-            try await saveProject(isIncomplete: true, failureCode: nil)
-            guard state == .recording else { return }
-            try await recovery.markRecording(now: Date())
-            guard state == .recording else { return }
-            try await beginPendingSegment(timelineSegmentID: UUID())
-            guard state == .recording else { return }
-            try await startCaptureSources()
-            guard state == .recording else { return }
-            scheduleSegmentRotation()
-        } catch {
-            await interrupt(failureCode: "segment-rotation-failure")
-        }
-    }
-
     func captureRectForCursorEvents() -> CGRect {
         switch source.mode {
         case .window:

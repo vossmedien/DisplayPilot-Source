@@ -47,8 +47,6 @@ extension ClipboardSyncStore {
         switch availability {
         case .relayNotConfigured: .relayNotConfigured
         case .invalidEndpoint: .invalidEndpoint
-        case .trialOrLicenseRequired: .trialOrLicenseRequired
-        case .licenseExpiredOrRevoked: .licenseExpiredOrRevoked
         case .serverMaintenance: .serverMaintenance
         case .incompatibleResponse: .incompatibleResponse
         default: .relayUnavailable

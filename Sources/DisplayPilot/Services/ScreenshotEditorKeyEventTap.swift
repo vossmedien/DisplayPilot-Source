@@ -35,28 +35,34 @@ enum ScreenshotEditorPanelKey: Equatable, Sendable {
 /// consume them, so working in another app while the capture floats stays intact.
 @MainActor
 final class ScreenshotEditorKeyEventTap {
-    nonisolated let onKey: @MainActor @Sendable (ScreenshotEditorPanelKey) -> Void
     private let activation = ScreenshotEditorKeyTapActivation()
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private let worker: InputEventTapWorker
 
-    init(onKey: @escaping @MainActor @Sendable (ScreenshotEditorPanelKey) -> Void) {
-        self.onKey = onKey
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
+    init(
+        inputDiagnostics: InputEventDiagnostics = LocalHealthMetricsStore.shared.inputEvents,
+        onKey: @escaping @MainActor @Sendable (ScreenshotEditorPanelKey) -> Void
+    ) {
+        // Typing in other apps passes this tap while a capture floats, so it
+        // runs on its own thread instead of waiting for the main one.
+        worker = InputEventTapWorker(
             eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
-            callback: Self.callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            diagnostics: inputDiagnostics,
+            kind: .screenshot
+        ) { [activation] type, event in
+            guard type == .keyDown, activation.isActive else {
+                return Unmanaged.passUnretained(event)
+            }
+            let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
+            guard let key = ScreenshotEditorPanelKey.match(keyCode: keyCode, flags: event.flags) else {
+                return Unmanaged.passUnretained(event)
+            }
+            Task { @MainActor in onKey(key) }
+            return nil
+        }
+        guard worker.start() else {
             DisplayPilotLog.screenshot.notice("Screenshot panel key tap unavailable; window handling remains active")
             return
         }
-        self.tap = tap
-        self.source = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
         DisplayPilotLog.screenshot.debug("Screenshot panel key tap started")
     }
 
@@ -65,34 +71,7 @@ final class ScreenshotEditorKeyEventTap {
     }
 
     func stop() {
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil
-        source = nil
-    }
-
-    private nonisolated static let callback: CGEventTapCallBack = { _, type, event, info in
-        guard let info else { return Unmanaged.passUnretained(event) }
-        let monitor = Unmanaged<ScreenshotEditorKeyEventTap>.fromOpaque(info).takeUnretainedValue()
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            Task { @MainActor [weak monitor] in
-                if let tap = monitor?.tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        guard type == .keyDown, monitor.activation.isActive else {
-            return Unmanaged.passUnretained(event)
-        }
-        let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
-        guard let key = ScreenshotEditorPanelKey.match(keyCode: keyCode, flags: event.flags) else {
-            return Unmanaged.passUnretained(event)
-        }
-        let onKey = monitor.onKey
-        Task { @MainActor in onKey(key) }
-        return nil
+        worker.stop()
     }
 }
 

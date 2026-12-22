@@ -134,7 +134,7 @@ enum WorkspaceFeatureRecoveryPolicy {
         switch operation {
         case .inputRoute, .power:
             // webOS recovery needs the network feature, while DDC recovery must
-            // remain possible when network control is commercially unavailable.
+            // remain possible when network control is unavailable.
             [.localNetworkControl]
         case .windowLayout:
             // Window layouts may contain optional tab-stack state. Keep plain

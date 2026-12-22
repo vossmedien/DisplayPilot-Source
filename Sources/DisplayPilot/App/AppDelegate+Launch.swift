@@ -43,10 +43,6 @@ extension AppDelegate {
                 : .accessory
         )
         AppAppearanceController.apply(container.settingsStore.settings.appearance)
-        Task { [weak commercialStateStore = container.commercialStateStore] in
-            await commercialStateStore?.bootstrap()
-        }
-
         let store = container.displayStore
         let dimmingStore = container.dimmingStore
         let scalingStore = container.scalingStore
@@ -76,7 +72,6 @@ extension AppDelegate {
             settingsStore: container.settingsStore,
             privacyGuardStore: container.privacyGuardStore,
             extensionPlatformStore: container.extensionPlatformStore,
-            commercialStateStore: container.commercialStateStore,
             settingsWindowController: container.settingsWindowController
         )
         self.statusBarController = statusBarController
@@ -231,7 +226,7 @@ extension AppDelegate {
         observeDisplayNameChanges()
         observeWorkspaceEvents()
         configureActionRuntime()
-        observeCommercialAccessChanges()
+        DispatchQueue.main.async { [weak self] in self?.applyFeatureRuntime() }
         handleLaunchArguments()
         configureFeatureSetup()
         store.refresh()

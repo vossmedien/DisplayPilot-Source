@@ -25,7 +25,6 @@ extension AppDelegate {
         }
         let succeeded = accepted && mergeCompleted
         try? await Task.sleep(for: .milliseconds(500))
-        container.settingsStore.setPersistentChangesAllowed(true)
         container.settingsStore.flushPendingPersistence()
         _ = container.settingsStore.defaults.synchronize()
 

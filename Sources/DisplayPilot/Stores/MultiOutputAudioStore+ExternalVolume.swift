@@ -59,6 +59,7 @@ extension MultiOutputAudioStore {
         }
         try Task.checkCancellation()
         guard await external.setVolume(probe, ofAudioOutputUID: quietest.uid) else { return nil }
+        updateState { $0.raisedExternalVolumeByUID[quietest.uid] = probe }
         try await Task.sleep(for: .milliseconds(600))
         let probed = try await measure([quietest], repetitions: 3)
         guard let probedLevel = probed.result.levels[quietest.uid], probedLevel > 0 else {
@@ -69,7 +70,9 @@ extension MultiOutputAudioStore {
             start: start, probe: probe, limit: limit, neededDecibels: neededDecibels, gainedDecibels: gainedDecibels
         ) else {
             // No measurable change: the TV may not be what the microphone hears.
-            _ = await external.setVolume(start, ofAudioOutputUID: quietest.uid)
+            if await external.setVolume(start, ofAudioOutputUID: quietest.uid) {
+                updateState { $0.raisedExternalVolumeByUID[quietest.uid] = start }
+            }
             return nil
         }
         if target > probe + 0.005 {
@@ -77,6 +80,7 @@ extension MultiOutputAudioStore {
             guard await external.setVolume(target, ofAudioOutputUID: quietest.uid) else {
                 return ExternalRaise(name: quietest.name, from: start, to: probe)
             }
+            updateState { $0.raisedExternalVolumeByUID[quietest.uid] = target }
             try await Task.sleep(for: .milliseconds(600))
         }
         return ExternalRaise(name: quietest.name, from: start, to: max(target, probe))
@@ -100,8 +104,18 @@ extension MultiOutputAudioStore {
         guard let external = externalOutputVolume else { return }
         for (uid, volume) in state.previousExternalVolumeByUID
         where external.canControlVolume(ofAudioOutputUID: uid) {
-            if await external.setVolume(volume, ofAudioOutputUID: uid) {
-                updateState { $0.previousExternalVolumeByUID[uid] = nil }
+            var changedByUser = false
+            if let raised = state.raisedExternalVolumeByUID[uid],
+               let current = await external.volume(ofAudioOutputUID: uid) {
+                changedByUser = abs(current - raised) > 0.02
+            }
+            var isResolved = changedByUser
+            if !changedByUser { isResolved = await external.setVolume(volume, ofAudioOutputUID: uid) }
+            if isResolved {
+                updateState {
+                    $0.previousExternalVolumeByUID[uid] = nil
+                    $0.raisedExternalVolumeByUID[uid] = nil
+                }
             }
         }
     }

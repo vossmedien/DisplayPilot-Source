@@ -104,6 +104,16 @@ struct ClipboardSettingsSection: View {
                 L10n.string("clipboard.settings.ignoreTransient", "Temporäre App-Inhalte überspringen"),
                 isOn: settingBinding(\.ignoresTransientContent)
             )
+            Toggle(
+                L10n.string("clipboard.settings.webPreviews", "Webvorschauen für Links laden"),
+                isOn: settingBinding(\.showsWebPreviews)
+            )
+            Text(L10n.string(
+                "clipboard.settings.webPreviews.detail",
+                "Ruft die kopierte HTTPS-Adresse ab, sobald ihre Karte angezeigt wird. Der Server erfährt dabei von dem Zugriff."
+            ))
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
     }
 

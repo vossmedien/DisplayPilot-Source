@@ -174,16 +174,6 @@ struct RecorderHubView: View {
 
     private var uploadCard: some View {
         RecorderHubCard(title: L10n.string("recorder.hub.upload", "Resumierbarer Upload"), icon: "arrow.up.circle") {
-            if !workspace.canUploadToHub {
-                StatusMessageView(
-                    message: L10n.string(
-                        "recorder.license.uploadBlocked",
-                        "Bestehende Hub-Inhalte bleiben lesbar. Neue Uploads benötigen nach Trial-Ablauf eine aktive Lizenz."
-                    ),
-                    style: .warning,
-                    showsCopyButton: false
-                )
-            }
             if let warning = hub.uploadRecoveryWarning {
                 StatusMessageView(message: warning, style: .warning)
             }
@@ -235,7 +225,6 @@ struct RecorderHubView: View {
                     .disabled(
                         hub.selectedPackageURL == nil
                             || !hub.selectedPackageIsUsable
-                            || !workspace.canUploadToHub
                             || !isHubReady
                     )
                 case .uploading:

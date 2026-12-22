@@ -2,7 +2,6 @@
 import AppKit
 import AVFoundation
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCapture
 import RecorderCore
@@ -11,7 +10,6 @@ import RecorderCore
 @MainActor
 extension RecorderWorkspaceStore {
     func startRecording() async {
-        guard requireRecordingProductAccess() else { return }
         guard canStart,
               let selectedSource,
               selectedSource.mode == sourceMode,
@@ -28,10 +26,6 @@ extension RecorderWorkspaceStore {
                 try? await Task.sleep(for: .seconds(1))
             }
             guard !Task.isCancelled else { return }
-            guard requireRecordingProductAccess() else {
-                sessionState = self.selectedSource == nil ? .idle : .ready
-                return
-            }
             do {
                 let session = try await RecorderLiveSession.make(
                     source: selectedSource,
@@ -72,17 +66,6 @@ extension RecorderWorkspaceStore {
                 await loadProjectsAndRecovery()
             }
         }
-    }
-
-    func requireRecordingProductAccess() -> Bool {
-        guard allows(.createRecording) else {
-            errorMessage = L10n.string(
-                "recorder.license.recordingBlocked",
-                "Nach Trial-Ablauf bleiben Projekte les- und exportierbar; eine neue Aufnahme benötigt eine aktive Lizenz."
-            )
-            return false
-        }
-        return true
     }
 
     @discardableResult

@@ -4,7 +4,6 @@ struct CoreFeatureCard: View {
     @Environment(\.featureCenterTextSize) private var textSize
     let descriptor: DisplayPilotFeatureDescriptor
     @ObservedObject var settingsStore: DisplayPilotSettingsStore
-    @ObservedObject var commercialStateStore: CommercialStateStore
     let runtimeState: DisplayPilotFeatureRuntimeDisplayState
     let runtimeIssue: String?
     var observedResources: Set<DisplayPilotFeatureRuntimeResource>? = nil
@@ -13,16 +12,6 @@ struct CoreFeatureCard: View {
     let openSettings: (SettingsSection) -> Void
     let openFeatureSettings: (DisplayPilotFeatureDescriptor) -> Void
 
-    private var productGate: FeatureToolboxProductGate { productGate(for: descriptor) }
-
-    private func productGate(for descriptor: DisplayPilotFeatureDescriptor) -> FeatureToolboxProductGate {
-        FeatureToolboxProductGate(
-            allowsApplicationRuntime: commercialStateStore.allowsApplicationRuntime,
-            allowsProductActions: commercialStateStore.allowsProductActions,
-            accessState: commercialStateStore.featureAccessState(for: descriptor)
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             FeatureSummaryRow(
@@ -30,7 +19,6 @@ struct CoreFeatureCard: View {
                 runtime: runtimeState,
                 isEnabled: enabledBinding,
                 isExpanded: $isExpanded,
-                canToggle: productGate.allowsMutations,
                 onConfigure: { openFeatureSettings(descriptor) }
             )
             FeatureAvailabilityNotice(
@@ -38,8 +26,7 @@ struct CoreFeatureCard: View {
                 runtime: runtimeState,
                 settings: settingsStore.settings,
                 permissions: permissionStates,
-                issue: runtimeIssue,
-                allowsMutations: productGate.allowsMutations
+                issue: runtimeIssue
             )
             if isExpanded {
                 Divider()
@@ -47,13 +34,6 @@ struct CoreFeatureCard: View {
                 FeatureRuntimeResourcesView(descriptor: descriptor, runtimeState: runtimeState, observedResources: observedResources)
                 FeaturePermissionSummary(descriptor: descriptor)
                 FeatureRelationshipSummary(descriptor: descriptor, settings: settingsStore.settings)
-                if commercialStateStore.enforcesFeatureTierGates {
-                    FeatureTierBadge(
-                        requiredTier: descriptor.minimumTier,
-                        currentTier: commercialStateStore.featureAccessTier,
-                        accessState: commercialStateStore.featureAccessState(for: descriptor)
-                    )
-                }
                 Button {
                     openSettings(.diagnostics)
                 } label: {
@@ -72,12 +52,10 @@ struct CoreFeatureCard: View {
         Binding(
             get: { DisplayPilotFeatureCatalog.isConfiguredEnabled(descriptor, settings: settingsStore.settings) },
             set: { enabled in
-                guard productGate.allowsMutations else { return }
                 if enabled {
                     let dependencies = DisplayPilotFeatureCatalog.dependencyActivationOrder(
                         for: descriptor, settings: settingsStore.settings
                     )
-                    guard dependencies.allSatisfy({ productGate(for: $0).allowsMutations }) else { return }
                     for dependency in dependencies {
                         guard DisplayPilotFeatureCatalog.setEnabled(true, descriptor: dependency, settingsStore: settingsStore) else {
                             openFeatureSettings(dependency)

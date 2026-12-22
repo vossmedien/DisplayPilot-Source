@@ -1,0 +1,57 @@
+name: displaypilot-sync
+
+services:
+  postgres:
+    image: postgres:18.3-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: displaypilot_sync
+      POSTGRES_USER: displaypilot_sync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [internal]
+
+  sync-server:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgres://displaypilot_sync:${POSTGRES_PASSWORD}@postgres:5432/displaypilot_sync
+      RELAY_ACCESS_TOKEN: ${RELAY_ACCESS_TOKEN:-}
+      RELAY_ALLOW_OPEN: ${RELAY_ALLOW_OPEN:-0}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8790}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost:8790,127.0.0.1:8790}
+      # The reverse proxy reaches the container through the Docker bridge.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/8,172.16.0.0/12}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      SYNC_GROUP_QUOTA_BYTES: ${SYNC_GROUP_QUOTA_BYTES:-536870912}
+      SYNC_BLOB_DIRECTORY: /var/lib/displaypilot/sync-blobs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "127.0.0.1:${SYNC_PORT:-8790}:3000"
+    volumes:
+      - sync-blobs:/var/lib/displaypilot/sync-blobs
+    networks: [internal, edge]
+
+networks:
+  internal:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  sync-blobs:

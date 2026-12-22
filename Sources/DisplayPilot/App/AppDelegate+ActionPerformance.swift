@@ -3,11 +3,9 @@ import Foundation
 extension AppDelegate {
     func performAction(_ request: DisplayPilotActionRequest) -> DisplayPilotActionResult {
         if case .openSettings = request {
-            // Settings remain readable so users can activate, restore, or inspect local data.
+            // Settings remain readable while the session is locked.
         } else if !allowsSessionSensitiveActions {
             return sessionSecurityActionFailure
-        } else if !requireCommercialProductAccess(commercialCapability(for: request)) {
-            return commercialAccessFailure
         } else {
             let availability = commandAvailability(for: request)
             guard availability.isExecutable else {

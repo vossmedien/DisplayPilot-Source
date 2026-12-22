@@ -168,6 +168,29 @@ struct DeviceSyncPullResponse: Codable, Sendable {
     var records: [DeviceSyncRelayRecord]
     var cursor: Int64
     var hasMore: Bool
+    var unreadableRecordCount = 0
+
+    private enum CodingKeys: String, CodingKey { case records, cursor, hasMore }
+}
+
+extension DeviceSyncPullResponse {
+    /// One record of an unknown kind must not fail the whole page.
+    private struct Element: Decodable {
+        var record: DeviceSyncRelayRecord?
+
+        init(from decoder: Decoder) throws {
+            record = try? DeviceSyncRelayRecord(from: decoder)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let elements = try values.decode([Element].self, forKey: .records)
+        records = elements.compactMap(\.record)
+        unreadableRecordCount = elements.count - records.count
+        cursor = try values.decode(Int64.self, forKey: .cursor)
+        hasMore = try values.decode(Bool.self, forKey: .hasMore)
+    }
 }
 
 struct DeviceSyncAcknowledgeRequest: Codable, Sendable {

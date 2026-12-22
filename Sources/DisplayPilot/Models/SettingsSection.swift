@@ -17,18 +17,8 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case shortcuts
     case migration
     case diagnostics
-    case license
 
     var id: String { rawValue }
-
-    var requiresActiveProductAccess: Bool {
-        switch self {
-        case .permissions, .extensions, .diagnostics, .license:
-            false
-        default:
-            true
-        }
-    }
 
     var title: String {
         switch self {
@@ -48,7 +38,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts: L10n.string("settings.section.shortcuts", "Shortcuts")
         case .migration: L10n.string("settings.section.migration", "Migration")
         case .diagnostics: L10n.string("settings.section.diagnostics", "Diagnose")
-        case .license: L10n.string("settings.section.license", "Lizenz & Updates")
         }
     }
 
@@ -78,7 +67,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts: L10n.string("settings.section.shortcuts.detail", "Globale Tastenkombinationen.")
         case .migration: L10n.string("settings.section.migration.detail", "Einstellungen aus bestehenden Tools übernehmen.")
         case .diagnostics: L10n.string("settings.section.diagnostics.detail", "DDC/CI, Fehler und technische Prüfungen.")
-        case .license: L10n.string("settings.section.license.detail", "Trial, Aktivierung, Geräte und signierte Updates.")
         }
     }
 
@@ -100,7 +88,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts: "keyboard"
         case .migration: "tray.and.arrow.down"
         case .diagnostics: "waveform.path.ecg"
-        case .license: "key.viewfinder"
         }
     }
 }

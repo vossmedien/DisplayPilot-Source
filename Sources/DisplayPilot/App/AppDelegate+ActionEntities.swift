@@ -68,8 +68,7 @@ extension AppDelegate {
         let extensions: [DisplayPilotActionEntitySnapshot] = BuiltInExtensionCatalog.descriptors.flatMap {
             descriptor -> [DisplayPilotActionEntitySnapshot] in
             let featureDescriptor = DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
-            guard container.commercialStateStore.featureAccessState(for: featureDescriptor).isAllowed,
-                  DisplayPilotFeatureCatalog.isEnabled(
+            guard DisplayPilotFeatureCatalog.isEnabled(
                 featureDescriptor,
                 settings: container.settingsStore.settings
             ) else { return [] }

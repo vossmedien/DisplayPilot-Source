@@ -56,6 +56,7 @@ extension RecorderLiveSession {
             await cursorMonitor?.stop()
             throw RecorderLiveSessionError.invalidState
         }
+        displaySleepAssertion.acquire()
     }
 
     func stopCaptureSources() async throws {
@@ -65,6 +66,7 @@ extension RecorderLiveSession {
         let streamToStop = stream
         let cameraToStop = cameraCapture
         stream = nil
+        displaySleepAssertion.release()
         await cursorMonitor?.stop()
         // Stop the independent video sources together. Waiting for a slow
         // Continuity/external camera before stopping ScreenCaptureKit would
@@ -93,8 +95,16 @@ extension RecorderLiveSession {
     }
 
     func consume(_ sample: CaptureMediaSample) async {
+        // Buffers without a picture only report an unchanged screen.
+        if sample.stream == .screen, CMSampleBufferGetImageBuffer(sample.sampleBuffer) == nil { return }
+        await acquireSampleGate()
+        defer { releaseSampleGate() }
         guard state == .recording, let writer else { return }
         do {
+            if let retiringSegment, sample.presentationTimestamp < retiringSegment.boundary {
+                try await retiringSegment.writer.append(sample)
+                return
+            }
             let timestamp = try CaptureMonotonicTimestamp(sample.presentationTimestamp)
             let timelineState = await timeline.currentState()
             if sample.stream == .screen {
@@ -142,14 +152,16 @@ extension RecorderLiveSession {
                  .sampleOutsideRecordingSegment(_):
                 await writer.recordRejectedSample(stream: sample.stream)
             default:
-                await interrupt(failureCode: "media-processing-failure")
+                failCapture("media-processing-failure")
             }
         } catch {
-            await interrupt(failureCode: "media-processing-failure")
+            failCapture("media-processing-failure")
         }
     }
 
     func consumeCursor(_ sample: RecorderCursorSample) async {
+        await acquireSampleGate()
+        defer { releaseSampleGate() }
         guard state == .recording, let cursorWriter, let activeWorkspace else { return }
         do {
             let mapped = try await timeline.map(sample.timestamp, stream: .cursorEvents)
@@ -168,14 +180,24 @@ extension RecorderLiveSession {
                 sourceTimeMs: mapped.sourceOffsetMilliseconds
             )
             try await cursorWriter.append(event)
+        } catch CaptureTimelineError.sampleOutsideRecordingSegment(_) {
+            // A pointer sample from just before a segment handover.
+            return
         } catch {
-            await interrupt(failureCode: "cursor-processing-failure")
+            failCapture("cursor-processing-failure")
         }
     }
 
-    func segmentBoundary() async throws -> CaptureMonotonicTimestamp {
+    /// Interruption drains the sample queues, so a sample handler must not
+    /// await it from inside its own delivery.
+    private func failCapture(_ code: String) {
+        Task { await self.interrupt(failureCode: code) }
+    }
+
+    func segmentBoundary(requestedAt: CMTime) async throws -> CaptureMonotonicTimestamp {
         let writerTime = await writer?.metrics().lastTimestamp
-        let candidate = writerTime ?? CMClockGetTime(CMClockGetHostTimeClock())
+        let candidate = writerTime.map { max($0, requestedAt) } ?? requestedAt
+        segmentEndTime = candidate
         return try CaptureMonotonicTimestamp(candidate)
     }
 

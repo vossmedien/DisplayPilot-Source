@@ -4,10 +4,6 @@ import RecorderCore
 
 extension RecorderAIStore {
     func startTranscription(editor: RecorderProjectEditorStore) {
-        guard productAccessProvider(.transcribeOrAnalyze) else {
-            jobState = .failed("Nach Trial-Ablauf bleiben bestehende Transkripte editier- und exportierbar; neue KI-Jobs benötigen eine aktive Lizenz.")
-            return
-        }
         guard !jobState.isRunning,
               let document = editor.document,
               let projectURL = editor.selectedProjectURL
@@ -49,10 +45,6 @@ extension RecorderAIStore {
         editor: RecorderProjectEditorStore,
         requestedRange: MillisecondRange? = nil
     ) {
-        guard productAccessProvider(.transcribeOrAnalyze) else {
-            jobState = .failed("Nach Trial-Ablauf bleiben bestehende Kapitel lesbar; neue Analysen benötigen eine aktive Lizenz.")
-            return
-        }
         guard !jobState.isRunning,
               let document = editor.document,
               let projectURL = editor.selectedProjectURL,

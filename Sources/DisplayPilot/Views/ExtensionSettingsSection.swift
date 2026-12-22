@@ -12,7 +12,6 @@ struct ExtensionSettingsSection: View {
     @ObservedObject var alwaysAwakeStore: AlwaysAwakeStore
     @ObservedObject var clipboardCaptureStore: ClipboardCaptureStore
     @ObservedObject var recorderStore: RecorderWorkspaceStore
-    @ObservedObject var commercialStateStore: CommercialStateStore
     let openSettings: (SettingsSection) -> Void
     let openFeatureSettings: (DisplayPilotFeatureDescriptor) -> Void
     @Binding var presentation: FeatureCenterPresentation
@@ -20,10 +19,6 @@ struct ExtensionSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FeatureCenterAccessBanner(
-                currentTier: commercialStateStore.featureAccessTier,
-                enforcesTierGates: commercialStateStore.enforcesFeatureTierGates
-            )
             FeatureCenterStatusSummary(
                 enabled: featureStatusCounts.enabled,
                 disabled: featureStatusCounts.disabled,
@@ -47,7 +42,6 @@ struct ExtensionSettingsSection: View {
                         CoreFeatureCard(
                             descriptor: descriptor,
                             settingsStore: settingsStore,
-                            commercialStateStore: commercialStateStore,
                             runtimeState: coreRuntimeState(for: descriptor),
                             runtimeIssue: runtimeObservations[descriptor.id]?.issue,
                             observedResources: runtimeObservations[descriptor.id]?.resources,

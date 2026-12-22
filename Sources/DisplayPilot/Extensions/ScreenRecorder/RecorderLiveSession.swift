@@ -91,6 +91,14 @@ actor RecorderLiveSession {
     var latestAvailableBytes: Int64 = 0
     var segmentRotationTask: Task<Void, Never>?
     var segmentFinalizationTask: Task<Void, Error>?
+    var segmentEndTime: CMTime?
+    var retiringSegment: RecorderRetiringSegment?
+    var retirementTask: Task<Void, Error>?
+    var sampleGateIsActive = false
+    var sampleGateWaiters: [CheckedContinuation<Void, Never>] = []
+    let displaySleepAssertion = RecorderDisplaySleepAssertion()
+    var microphoneMonitor: RecorderMicrophoneMonitor?
+    var microphoneDisconnected = false
     var lifecycleOperationIsActive = false
     var lifecycleOperationWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -231,9 +239,10 @@ actor RecorderLiveSession {
         guard state == .recording else { throw RecorderLiveSessionError.invalidState }
         await quiesceSegmentRotation()
         guard state == .recording else { throw RecorderLiveSessionError.invalidState }
+        let requestedAt = CMClockGetTime(CMClockGetHostTimeClock())
         try await stopCaptureSources()
         guard state == .recording else { throw RecorderLiveSessionError.invalidState }
-        let boundary = try await segmentBoundary()
+        let boundary = try await segmentBoundary(requestedAt: requestedAt)
         guard state == .recording else { throw RecorderLiveSessionError.invalidState }
         _ = try await timeline.pause(at: boundary)
         guard state == .recording else { throw RecorderLiveSessionError.invalidState }
@@ -291,14 +300,4 @@ actor RecorderLiveSession {
         }
         lifecycleOperationWaiters.removeFirst().resume()
     }
-
-    func hasRecoverableScreenMedia() async -> Bool {
-        if await writer?.metrics().firstTimestamp != nil { return true }
-        guard let manifest = try? await recovery.snapshot() else { return false }
-        return manifest.segments.contains { segment in
-            segment.state == .finalized
-                && segment.artifacts.contains { $0.role == .screenVideo }
-        }
-    }
-
 }

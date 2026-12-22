@@ -2,12 +2,13 @@ import CoreGraphics
 import Foundation
 
 /// Keeps input callbacks independent of the app's main run loop.
-/// The handler must never synchronously wait for MainActor work.
+/// The handler must never wait for MainActor work without a short upper bound.
 final class InputEventTapWorker: @unchecked Sendable {
     enum Mode: Sendable { case activeFilter, passiveListener }
 
     private let eventsOfInterest: CGEventMask
     private let mode: Mode
+    private let placement: CGEventTapPlacement
     private let diagnostics: InputEventDiagnostics
     private let kind: InputEventTapKind
     private let handler: @Sendable (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
@@ -19,10 +20,12 @@ final class InputEventTapWorker: @unchecked Sendable {
         diagnostics: InputEventDiagnostics,
         kind: InputEventTapKind,
         mode: Mode = .activeFilter,
+        placement: CGEventTapPlacement? = nil,
         handler: @escaping @Sendable (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
     ) {
         self.eventsOfInterest = eventsOfInterest
         self.mode = mode
+        self.placement = placement ?? (mode == .passiveListener ? .tailAppendEventTap : .headInsertEventTap)
         self.diagnostics = diagnostics
         self.kind = kind
         self.handler = handler
@@ -45,6 +48,7 @@ final class InputEventTapWorker: @unchecked Sendable {
         let context = Context(
             eventsOfInterest: eventsOfInterest,
             mode: mode,
+            placement: placement,
             diagnostics: diagnostics,
             kind: kind,
             handler: handler
@@ -73,6 +77,7 @@ final class InputEventTapWorker: @unchecked Sendable {
     private final class Context: @unchecked Sendable {
         private let eventsOfInterest: CGEventMask
         private let mode: Mode
+        private let placement: CGEventTapPlacement
         private let diagnostics: InputEventDiagnostics
         private let kind: InputEventTapKind
         private let handler: @Sendable (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
@@ -89,12 +94,14 @@ final class InputEventTapWorker: @unchecked Sendable {
         init(
             eventsOfInterest: CGEventMask,
             mode: Mode,
+            placement: CGEventTapPlacement,
             diagnostics: InputEventDiagnostics,
             kind: InputEventTapKind,
             handler: @escaping @Sendable (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
         ) {
             self.eventsOfInterest = eventsOfInterest
             self.mode = mode
+            self.placement = placement
             self.diagnostics = diagnostics
             self.kind = kind
             self.handler = handler
@@ -156,7 +163,7 @@ final class InputEventTapWorker: @unchecked Sendable {
         private func installAndRun() {
             guard let tap = CGEvent.tapCreate(
                 tap: mode == .passiveListener ? .cgAnnotatedSessionEventTap : .cgSessionEventTap,
-                place: mode == .passiveListener ? .tailAppendEventTap : .headInsertEventTap,
+                place: placement,
                 options: mode == .passiveListener ? .listenOnly : .defaultTap,
                 eventsOfInterest: eventsOfInterest,
                 callback: Self.callback,

@@ -6,9 +6,7 @@ extension AppDelegate {
             windowDragSnapService?.stop()
             return
         }
-        guard requireCommercialProductAccess(presentLicense: false),
-              isCoreFeatureEnabled(.windowManagement)
-        else {
+        guard isCoreFeatureEnabled(.windowManagement) else {
             windowDragSnapService?.stop()
             return
         }
@@ -22,7 +20,7 @@ extension AppDelegate {
     }
 
     /// Filters the shared event-tap configuration without mutating the user's
-    /// stored choices. Each independently licensed child must earn its own
+    /// stored choices. Each child must earn its own
     /// runtime access even though all four share one listener.
     static func windowDragSnapRuntimeSettings(
         _ settings: WindowManagementSettings,

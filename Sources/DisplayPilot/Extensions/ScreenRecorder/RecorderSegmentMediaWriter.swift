@@ -47,9 +47,10 @@ actor RecorderSegmentMediaWriter {
 
     private let workspace: CaptureSegmentWorkspace
     private let fileManager = FileManager()
-    private var sinks: [CaptureStreamKind: Sink]
-    private var sessionStartTime: CMTime?
+    private(set) var sinks: [CaptureStreamKind: Sink]
+    private(set) var sessionStartTime: CMTime?
     private var lastTimestamp: CMTime?
+    private(set) var lastScreenSample: CaptureMediaSample?
     private var droppedScreenFrames: Int64 = 0
     private var droppedNonScreenSamples: Int64 = 0
     private var systemAudioLevel = 0.0
@@ -151,6 +152,7 @@ actor RecorderSegmentMediaWriter {
         }
         sink.hasAppendedSample = true
         sinks[sample.stream] = sink
+        if sample.stream == .screen { lastScreenSample = sample }
         if let lastTimestamp {
             if timestamp > lastTimestamp { self.lastTimestamp = timestamp }
         } else {
@@ -166,11 +168,15 @@ actor RecorderSegmentMediaWriter {
         }
     }
 
-    func finish() async throws -> Set<CaptureArtifactRole> {
+    func lastScreenFrame() -> CaptureMediaSample? { lastScreenSample }
+
+    func finish(endingAt endTime: CMTime? = nil) async throws -> Set<CaptureArtifactRole> {
         guard sessionStartTime != nil else {
             sinks.values.forEach { $0.writer.cancelWriting() }
             throw RecorderSegmentWriterError.noSamples
         }
+        if let endTime { try extend(to: endTime) }
+        lastScreenSample = nil
         var roles = Set<CaptureArtifactRole>()
         for key in sinks.keys {
             guard let sink = sinks[key] else { continue }
@@ -226,13 +232,5 @@ actor RecorderSegmentMediaWriter {
         }
     }
 
-    private func startAll(at timestamp: CMTime) throws {
-        for sink in sinks.values {
-            guard sink.writer.startWriting() else {
-                throw RecorderSegmentWriterError.couldNotStart(sink.role.rawValue)
-            }
-            sink.writer.startSession(atSourceTime: timestamp)
-        }
-    }
 
 }

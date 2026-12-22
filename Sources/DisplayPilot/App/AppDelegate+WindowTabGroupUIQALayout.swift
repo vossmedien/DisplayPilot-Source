@@ -13,7 +13,6 @@ extension AppDelegate {
         }
         configureWindowTabGroups()
         await container.windowTabGroupStore.awaitPendingSynchronization()
-        container.settingsStore.setPersistentChangesAllowed(true)
 
         let layoutStore = container.windowLayoutStore
         let tabGroupStore = container.windowTabGroupStore

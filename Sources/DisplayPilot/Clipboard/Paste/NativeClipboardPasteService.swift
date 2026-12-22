@@ -8,6 +8,7 @@ final class NativeClipboardPasteService: ClipboardPasting {
     private let destinationRestorer: any ClipboardDestinationRestoring
     private let shortcutPoster: any ClipboardPasteShortcutPosting
     private let onGeneratedContentRecorded: @MainActor @Sendable () -> Void
+    private let writtenPasteboard: ClipboardPasteboardChangeTracker
 
     init(
         writer: any ClipboardPasteboardWriting = NativeClipboardPasteboardWriter(),
@@ -17,11 +18,14 @@ final class NativeClipboardPasteService: ClipboardPasting {
         shortcutPoster: any ClipboardPasteShortcutPosting = NativePasteShortcutPoster(),
         onGeneratedContentRecorded: @escaping @MainActor @Sendable () -> Void = {
             NotificationCenter.default.post(name: .displayPilotClipboardLibraryDidChange, object: nil)
-        }
+        },
+        pasteboardChangeCount: @escaping @MainActor () -> Int = { NSPasteboard.general.changeCount }
     ) {
+        let writtenPasteboard = ClipboardPasteboardChangeTracker(writer: writer, changeCount: pasteboardChangeCount)
+        self.writtenPasteboard = writtenPasteboard
         self.writeCoordinator = ClipboardWriteCoordinator(
             generatedContentRecorder: generatedContentRecorder,
-            pasteboardWriter: writer,
+            pasteboardWriter: writtenPasteboard,
             generatedContentCommitHandler: { outcome in
                 switch outcome {
                 case .stored, .protected:
@@ -133,7 +137,29 @@ final class NativeClipboardPasteService: ClipboardPasting {
         DisplayPilotLog.clipboard.debug("Clipboard direct paste overlay dismissed")
         try await destinationRestorer.restore(destination)
         try Task.checkCancellation()
+        // Another app may have copied meanwhile; Command-V would paste that instead.
+        guard writtenPasteboard.isUnchanged else { throw ClipboardPasteError.pasteboardChangedBeforePaste }
         try await shortcutPoster.postPasteShortcut(to: destination.processIdentifier)
         DisplayPilotLog.clipboard.debug("Clipboard direct paste shortcut posted")
+    }
+}
+
+/// Remembers the pasteboard generation right after our own write.
+@MainActor
+private final class ClipboardPasteboardChangeTracker: ClipboardPasteboardWriting {
+    private let writer: any ClipboardPasteboardWriting
+    private let changeCount: @MainActor () -> Int
+    private var writtenChangeCount: Int?
+
+    init(writer: any ClipboardPasteboardWriting, changeCount: @escaping @MainActor () -> Int) {
+        self.writer = writer
+        self.changeCount = changeCount
+    }
+
+    var isUnchanged: Bool { writtenChangeCount == changeCount() }
+
+    func write(_ item: ClipboardItem, asPlainText: Bool) async throws {
+        try await writer.write(item, asPlainText: asPlainText)
+        writtenChangeCount = changeCount()
     }
 }

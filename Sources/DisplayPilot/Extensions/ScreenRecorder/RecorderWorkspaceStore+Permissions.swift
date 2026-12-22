@@ -26,7 +26,6 @@ extension RecorderWorkspaceStore {
     }
 
     func setMicrophoneCaptureEnabled(_ enabled: Bool) {
-        guard !enabled || requireRecordingProductAccess() else { return }
         capturesMicrophone = enabled
         if !enabled {
             pendingMediaPermissionRequests.removeAll { $0 == .microphone }
@@ -39,7 +38,6 @@ extension RecorderWorkspaceStore {
     }
 
     func setCameraCaptureEnabled(_ enabled: Bool) {
-        guard !enabled || requireRecordingProductAccess() else { return }
         capturesCamera = enabled
         if !enabled {
             pendingMediaPermissionRequests.removeAll { $0 == .camera }
@@ -52,7 +50,6 @@ extension RecorderWorkspaceStore {
     }
 
     func setCursorEventCaptureEnabled(_ enabled: Bool) {
-        guard !enabled || requireRecordingProductAccess() else { return }
         recordsCursorEvents = enabled
         guard enabled else {
             refreshInputMonitoringPermission()
@@ -62,7 +59,6 @@ extension RecorderWorkspaceStore {
     }
 
     func requestRecorderInputMonitoringPermission() {
-        guard requireRecordingProductAccess() else { return }
         guard recordsCursorEvents else { return }
         hasRequestedRecorderInputMonitoring = true
         if !CGPreflightListenEventAccess() {
@@ -72,14 +68,12 @@ extension RecorderWorkspaceStore {
     }
 
     func requestMicrophonePermission() async {
-        guard requireRecordingProductAccess() else { return }
         guard capturesMicrophone else { return }
         let task = enqueueMediaPermissionRequest(.microphone)
         await task.value
     }
 
     func requestCameraPermission() async {
-        guard requireRecordingProductAccess() else { return }
         guard capturesCamera else { return }
         let task = enqueueMediaPermissionRequest(.camera)
         await task.value
@@ -137,10 +131,6 @@ extension RecorderWorkspaceStore {
         for mediaType: AVMediaType,
         kind: RecorderMediaPermissionRequestKind
     ) async {
-        guard requireRecordingProductAccess() else {
-            pendingMediaPermissionRequests.removeAll()
-            return
-        }
         guard AVCaptureDevice.authorizationStatus(for: mediaType) == .notDetermined else { return }
         switch kind {
         case .microphone: isRequestingMicrophonePermission = true

@@ -1,0 +1,32 @@
+{
+  "name": "@displaypilot/sync-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted end-to-end encrypted device sync relay for DisplayPilot",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@11.17.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "test": "vitest run --testTimeout=30000 --hookTimeout=30000",
+    "e2e": "node e2e/device-sync-flow.mjs"
+  },
+  "dependencies": {
+    "fastify": "5.11.2",
+    "pg": "8.22.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.2",
+    "@types/pg": "8.20.3",
+    "tsx": "4.23.5",
+    "typescript": "6.0.2",
+    "vitest": "4.1.10"
+  }
+}

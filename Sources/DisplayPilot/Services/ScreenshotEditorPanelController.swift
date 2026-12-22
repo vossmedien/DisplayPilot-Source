@@ -3,25 +3,29 @@ import SwiftUI
 
 @MainActor
 final class ScreenshotEditorPanelController {
-    private let fileWriter: ScreenshotImageFileWriter
+    let fileWriter: ScreenshotImageFileWriter
     var panel: ScreenshotEditorPanel?
-    private var activeSavePanel: NSSavePanel?
-    private var continuation: CheckedContinuation<ScreenshotEditorOutcome, Error>?
+    var activeSavePanel: NSSavePanel?
+    var continuation: CheckedContinuation<ScreenshotEditorOutcome, Error>?
     var store: ScreenshotEditorStore?
     var originalBeforeCutout: ScreenshotEditorStore?
     var presentationID = UUID()
     var operation: Task<Void, Never>?
     let textRecognizer = VisionScreenRecognitionService()
     let foregroundService = ImageForegroundService()
-    private var imageTitle: String?
+    var imageTitle: String?
     /// Display the capture came from; its backing scale sizes the preview and editor alike.
-    private var captureDisplayID: CGDirectDisplayID?
+    var captureDisplayID: CGDirectDisplayID?
     var localEscapeMonitor: Any?
     var keyTap: ScreenshotEditorKeyEventTap?
     var keyObservers: [NSObjectProtocol] = []
     var lastCancelAt: Date?
     var showsEditor = false
     var textDraftWatch: Any?
+    /// The closed editor's state until its result has been delivered.
+    var deliveredCapture: DeliveredCapture?
+    var isHidden = false
+
 
     init(encoder: ScreenshotPNGEncoder = ScreenshotPNGEncoder()) {
         self.fileWriter = ScreenshotImageFileWriter(encoder: encoder)
@@ -40,8 +44,14 @@ final class ScreenshotEditorPanelController {
         // Resolved once so a later pointer move cannot rescale the capture between views.
         captureDisplayID = sourceDisplayID ?? NSScreen.screens
             .first(where: { $0.frame.contains(NSEvent.mouseLocation) })?.displayPilotDirectDisplayID
+        deliveredCapture = nil
+        return try await awaitOutcome(startsEditing: startsEditing)
+    }
+
+    func awaitOutcome(startsEditing: Bool) async throws -> ScreenshotEditorOutcome {
         let id = UUID()
         presentationID = id
+        isHidden = false
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 self.continuation = continuation
@@ -61,69 +71,12 @@ final class ScreenshotEditorPanelController {
 
     func cancel() {
         activeSavePanel?.cancel(nil)
+        deliveredCapture = nil
         finish(.success(.deleted))
     }
 
     func copy() {
         renderOutcome { .copy($0) }
-    }
-
-    func save() {
-        guard let store, operation == nil else { return }
-        let id = presentationID
-        operation = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { if presentationID == id { operation = nil } }
-            do {
-                let image = try await store.render()
-                guard presentationID == id, !Task.isCancelled else { return }
-                let panel = NSSavePanel()
-                panel.allowedContentTypes = [.png]
-                panel.canCreateDirectories = true
-                panel.nameFieldStringValue = ScreenshotImageFileWriter.defaultFilename()
-                activeSavePanel = panel
-                // The native modal panel owns Escape and its text-editing shortcuts.
-                removeKeyMonitors()
-                defer {
-                    activeSavePanel = nil
-                    if presentationID == id { installKeyMonitors() }
-                }
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                guard presentationID == id, !Task.isCancelled else { return }
-                try await fileWriter.write(image, to: url)
-                guard presentationID == id, !Task.isCancelled else { return }
-                finish(.success(.saved))
-            } catch {
-                guard presentationID == id, !Task.isCancelled else { return }
-                store.error = L10n.string("screenshot.editor.save.failed", "Der Screenshot konnte nicht gespeichert werden.")
-            }
-        }
-    }
-
-    func saveToDesktop() {
-        guard let store, operation == nil else { return }
-        let id = presentationID
-        store.isProcessingImage = true
-        operation = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer {
-                store.isProcessingImage = false
-                if presentationID == id { operation = nil }
-            }
-            do {
-                let image = try await store.render()
-                guard presentationID == id, !Task.isCancelled else { return }
-                let url = try await fileWriter.writeToDesktop(image)
-                guard presentationID == id, !Task.isCancelled else {
-                    try await fileWriter.discardDesktopSave(at: url)
-                    return
-                }
-                finish(.success(.saved))
-            } catch {
-                guard presentationID == id, !Task.isCancelled else { return }
-                store.error = L10n.string("screenshot.editor.save.failed", "Der Screenshot konnte nicht gespeichert werden.")
-            }
-        }
     }
 
     func finish(_ result: Result<ScreenshotEditorOutcome, Error>) {
@@ -135,6 +88,18 @@ final class ScreenshotEditorPanelController {
         removeKeyMonitors()
         panel?.orderOut(nil)
         panel?.contentView = nil
+        deliveredCapture = nil
+        if case .success(let outcome) = result, let store {
+            switch outcome {
+            case .copy, .copyText, .pinned, .export:
+                deliveredCapture = DeliveredCapture(
+                    store: store, originalBeforeCutout: originalBeforeCutout,
+                    title: imageTitle, displayID: captureDisplayID, showsEditor: showsEditor
+                )
+            case .saved, .deleted:
+                break
+            }
+        }
         store = nil
         originalBeforeCutout = nil
         imageTitle = nil

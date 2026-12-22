@@ -2,16 +2,16 @@ import Foundation
 
 struct DeviceSyncRelayEndpointPolicy: Sendable {
     let baseURL: URL
-    private let commercial: CommercialEndpointPolicy?
+    private let secure: HTTPSEndpointPolicy?
     private let allowsLocalHTTP: Bool
 
     init(baseURL: URL, allowsLocalHTTP: Bool) throws {
         self.baseURL = baseURL
         self.allowsLocalHTTP = allowsLocalHTTP
         if baseURL.scheme?.lowercased() == "https" {
-            commercial = try CommercialEndpointPolicy(baseURL: baseURL)
+            secure = try HTTPSEndpointPolicy(baseURL: baseURL)
         } else {
-            commercial = nil
+            secure = nil
             guard allowsLocalHTTP,
                   baseURL.scheme?.lowercased() == "http",
                   ["localhost", "127.0.0.1"].contains(baseURL.host?.lowercased() ?? ""),
@@ -20,24 +20,24 @@ struct DeviceSyncRelayEndpointPolicy: Sendable {
                   baseURL.query == nil,
                   baseURL.fragment == nil,
                   baseURL.path.isEmpty || baseURL.path == "/"
-            else { throw CommercialEndpointPolicyError.httpsRequired }
+            else { throw HTTPSEndpointPolicyError.httpsRequired }
         }
     }
 
     func endpoint(path: String) throws -> URL {
-        if let commercial { return try commercial.endpoint(path: path) }
+        if let secure { return try secure.endpoint(path: path) }
         guard allowsLocalHTTP, !path.isEmpty, !path.contains(".."), !path.contains("\\") else {
-            throw CommercialEndpointPolicyError.invalidPath
+            throw HTTPSEndpointPolicyError.invalidPath
         }
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
         components?.path = "/\(path)"
         components?.query = nil
-        guard let value = components?.url else { throw CommercialEndpointPolicyError.invalidURL }
+        guard let value = components?.url else { throw HTTPSEndpointPolicyError.invalidURL }
         return value
     }
 
     func validatesResponse(_ url: URL) -> Bool {
-        if let commercial { return (try? commercial.validateResponseURL(url)) != nil }
+        if let secure { return (try? secure.validateResponseURL(url)) != nil }
         return url.scheme?.lowercased() == baseURL.scheme?.lowercased()
             && url.host?.lowercased() == baseURL.host?.lowercased()
             && url.port == baseURL.port

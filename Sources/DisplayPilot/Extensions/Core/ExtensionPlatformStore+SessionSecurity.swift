@@ -31,26 +31,34 @@ extension ExtensionPlatformStore {
         beginSessionSecuritySuspension()
         guard !sessionSecurityCleanupStarted else { return }
         sessionSecurityCleanupStarted = true
+        let epoch = sessionSecurityActivationEpoch
         let pendingStartup = startupTask
         let generation = startupGeneration
         pendingStartup?.cancel()
         await pendingStartup?.value
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         if startupGeneration == generation { startupTask = nil }
         await finishSettingsReconciliation()
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         await screenCaptureSessionSecurity.suspendForSessionSecurity()
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         await lifecycle?.suspendForSessionSecurity()
     }
 
     func purgeForSessionSecurity() async {
+        let epoch = sessionSecurityActivationEpoch
         await suspendForSessionSecurity()
-        guard !sessionSecurityPurgeStarted else { return }
+        guard sessionSecurityCleanupIsCurrent(epoch), !sessionSecurityPurgeStarted else { return }
         sessionSecurityPurgeStarted = true
         colorSessionController.cancel()
         textSessionController.cancel()
         selectionPanelCache.purge()
         await screenCaptureSessionSecurity.suspendForSessionSecurity()
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         await lifecycle?.purgeForSessionSecurity()
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         await dataStore?.close()
+        guard sessionSecurityCleanupIsCurrent(epoch) else { return }
         runtimeStates.removeAll()
         executingExtensionIDs.removeAll()
         recentColors.removeAll(keepingCapacity: false)
@@ -58,11 +66,10 @@ extension ExtensionPlatformStore {
         finderCutPasteIsArmed = false
     }
 
-    func prepareSessionSecurityResume(allowingRuntime: Bool) async {
+    func prepareSessionSecurityResume() async {
         guard isSessionSecuritySuspended else { return }
         activatesAfterSessionSecurity = resumesAfterSessionSecurity
             && wantsToRun
-            && allowingRuntime
         resumesAfterSessionSecurity = false
     }
 
@@ -77,6 +84,7 @@ extension ExtensionPlatformStore {
         }
         activatesAfterSessionSecurity = false
         isSessionSecuritySuspended = false
+        sessionSecurityActivationEpoch &+= 1
         sessionSecurityCleanupStarted = false
         sessionSecurityPurgeStarted = false
         guard shouldResume else { return sessionActivationIsCurrent(generation) }
@@ -88,10 +96,16 @@ extension ExtensionPlatformStore {
         guard let lifecycle else { return false }
         runtimeGeneration &+= 1
         let publicationGeneration = runtimeGeneration
-        await lifecycle.resumeAfterSessionSecurity(settings: effectiveRuntimeSettings())
+        await lifecycle.resumeAfterSessionSecurity(settings: settingsStore.settings.extensions)
         guard sessionActivationIsCurrent(generation) else { return false }
         await publishRuntimeState(generation: publicationGeneration, lifecycle: lifecycle)
         return sessionActivationIsCurrent(generation)
+    }
+
+    /// A lock cleanup that is still waiting when the session is active again
+    /// must not tear down what the activation has restored.
+    private func sessionSecurityCleanupIsCurrent(_ epoch: UInt64) -> Bool {
+        isSessionSecuritySuspended && epoch == sessionSecurityActivationEpoch
     }
 
     private func sessionActivationIsCurrent(_ generation: UInt64) -> Bool {

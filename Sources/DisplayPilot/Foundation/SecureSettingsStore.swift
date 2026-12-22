@@ -7,14 +7,6 @@ enum SecureSettingKey: String, Sendable {
     case webOSMACAddress = "input.webos.mac-address"
     case webOSTrustBindings = "input.webos.trust-bindings"
     case pasteMCPConnection = "migration.paste.mcp-connection"
-    case commercialInstallationID = "commercial.installation-id"
-    case commercialEntitlementToken = "commercial.entitlement-token"
-    case commercialProductReceiptV2 = "commercial.product-receipt-v2"
-    case commercialLicenseKey = "commercial.license-key"
-    case commercialTrustedTimeAnchor = "commercial.trusted-time-anchor"
-    case commercialLastIssuedAt = "commercial.last-issued-at"
-    case commercialReceiptHighWaterV2 = "commercial.receipt-high-water-v2"
-    case commercialHighestAuthorizedBuild = "commercial.highest-authorized-build"
 }
 
 protocol SecureSettingsStoring: Sendable {

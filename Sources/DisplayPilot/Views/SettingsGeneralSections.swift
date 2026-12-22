@@ -34,6 +34,33 @@ extension SettingsView {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    var updatesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(
+                title: L10n.string("updates.title", "Updates"),
+                systemImage: "arrow.trianglehead.2.clockwise.rotate.90"
+            )
+            HStack {
+                Text(L10n.format(
+                    "updates.installedVersion",
+                    "DisplayPilot %@ (Build %@)",
+                    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+                    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Spacer()
+                Button(L10n.string("updates.check", "Nach Updates suchen")) {
+                    updateService.checkForUpdates()
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("check-for-updates")
+            }
+        }
+        .padding(12)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     var launchAtLoginSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(

@@ -34,18 +34,16 @@ extension ExtensionSettingsSection {
     func coreRuntimeState(
         for descriptor: DisplayPilotFeatureDescriptor
     ) -> DisplayPilotFeatureRuntimeDisplayState {
-        toolboxProductGate(for: descriptor).runtimeState(
-            whenAllowed: DisplayPilotFeatureCatalog.runtimeState(
-                for: descriptor,
-                settings: settingsStore.settings,
-                extensionStates: store.runtimeStates,
-                executingExtensionIDs: store.executingExtensionIDs,
-                permissionStates: permissionStates,
-                isPrivacyGuardActive: privacyGuardStore.isPresentationModeActive,
-                isAdaptiveDisplayApplying: adaptiveDisplayStore.isApplying,
-                systemHealthActiveDemand: systemHealthStore.activeDemand,
-                observations: runtimeObservations
-            )
+        DisplayPilotFeatureCatalog.runtimeState(
+            for: descriptor,
+            settings: settingsStore.settings,
+            extensionStates: store.runtimeStates,
+            executingExtensionIDs: store.executingExtensionIDs,
+            permissionStates: permissionStates,
+            isPrivacyGuardActive: privacyGuardStore.isPresentationModeActive,
+            isAdaptiveDisplayApplying: adaptiveDisplayStore.isApplying,
+            systemHealthActiveDemand: systemHealthStore.activeDemand,
+            observations: runtimeObservations
         )
     }
 

@@ -29,7 +29,7 @@ public struct SessionSecurityParticipant {
 }
 
 public enum SessionSecurityParticipantID {
-    public static let commercialNetwork = "commercial-network"
+    public static let updateNetwork = "update-network"
     public static let clipboardRepository = "clipboard-repository"
     public static let clipboardCapture = "clipboard-capture"
     public static let clipboardSync = "clipboard-sync"

@@ -4,10 +4,22 @@ import Foundation
 struct SensitiveClipboardVaultSealedFile: Codable, Sendable {
     let version: Int
     var records: [SensitiveClipboardVaultSealedRecord]
+    /// Records this Mac dropped by itself, never ones the user deleted. Sync must
+    /// not turn them into deletions. Identifiers only; absent in older files.
+    var evictedIDs: [String]?
+
+    static let maximumEvictedIDs = 2_000
 
     init(records: [SensitiveClipboardVaultSealedRecord] = []) {
         version = 2
         self.records = records
+    }
+
+    mutating func noteEvictions(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        let added = Set(ids)
+        let kept = (evictedIDs ?? []).filter { !added.contains($0) }
+        evictedIDs = Array((kept + ids).suffix(Self.maximumEvictedIDs))
     }
 }
 

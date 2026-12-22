@@ -2,7 +2,6 @@
 import AppKit
 import AVFoundation
 import Foundation
-import LicenseCore
 import RecorderAI
 import RecorderCapture
 import RecorderCore
@@ -27,7 +26,7 @@ enum RecorderCaptureDeviceDiscovery {
 
 @MainActor
 extension RecorderWorkspaceStore {
-    func loadProjectsAndRecovery() async {
+    func loadProjectsAndRecovery(selectsProject: Bool = true) async {
         let previousProjects = projects
         let previousSelectedProject = selectedProject
         do {
@@ -53,7 +52,7 @@ extension RecorderWorkspaceStore {
                 : nil
 
             let adjustedSelection = selectedProjectID.map({ id in projects.contains { $0.id == id } }) != true
-            if adjustedSelection {
+            if adjustedSelection, selectsProject {
                 selectedProjectID = projects.first?.id
             }
 

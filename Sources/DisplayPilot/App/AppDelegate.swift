@@ -42,10 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var quickPanelController: QuickPanelController?
     var foregroundPause = WindowAppRule(id: "")
     var fullscreenCheck: Task<Void, Never>?
+    var blockedParticipantRetry: Task<Void, Never>?
     var windowDragSnapService: WindowDragSnapService?
     var automationEventRouter: AutomationEventRouter?
     var sessionSecurityCoordinator: SessionSecurityCoordinator?
-    var shouldApplyCommercialRuntimeAfterSessionResume = false
+    var shouldApplyFeatureRuntimeAfterSessionResume = false
     var activeFeatureRuntimeIDs: Set<DisplayPilotFeatureID> = []
     var inputSwitchRuntimeAccess: [DisplayPilotFeatureID: Bool]?
     var commandEntityPreparationTask: Task<Void, Never>?

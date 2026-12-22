@@ -9,6 +9,7 @@ extension SettingsView {
             appearanceSection
             launchAtLoginSection.id(DisplayPilotFeatureID.launchAtLogin.rawValue)
             alwaysAwakeSection.id(DisplayPilotFeatureID.alwaysAwake.rawValue)
+            updatesSection
         case .permissions:
             PermissionsSettingsSection(
                 permissionStore: permissionStore,
@@ -68,10 +69,7 @@ extension SettingsView {
             }
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: L10n.string("audio.multiOutput.title", "Gemeinsame Wiedergabe"), systemImage: "hifispeaker.2")
-                Toggle(L10n.string("audio.multiOutput.enabled", "Gemeinsame Wiedergabe über mehrere Geräte verwenden"), isOn: Binding(
-                    get: { settingsStore.settings.featureOverridesByID[DisplayPilotFeatureID.multiOutputAudio.rawValue] ?? true },
-                    set: { settingsStore.setFeatureOverride($0, for: .multiOutputAudio) }
-                ))
+                Toggle(L10n.string("audio.multiOutput.enabled", "Gemeinsame Wiedergabe über mehrere Geräte verwenden"), isOn: multiOutputEnabled)
                 .accessibilityIdentifier("multi-output-enabled")
                 if hasRuntimeAccess(for: .multiOutputAudio) {
                     DisplayPopoverAudioOutputSection(store: multiOutputAudioStore)
@@ -111,7 +109,6 @@ extension SettingsView {
                 alwaysAwakeStore: alwaysAwakeStore,
                 clipboardCaptureStore: clipboardCaptureStore,
                 recorderStore: extensionPlatformStore.screenRecorderController.store,
-                commercialStateStore: commercialStateStore,
                 openSettings: { navigate(to: $0) },
                 openFeatureSettings: openFeatureSettings,
                 presentation: $featureCenterPresentation
@@ -140,8 +137,7 @@ extension SettingsView {
                 clipboardShelfStore: clipboardShelfStore,
                 clipboardURLCleanCoordinator: clipboardURLCleanCoordinator,
                 settingsStore: settingsStore,
-                systemHealthStore: systemHealthStore,
-                commercialStateStore: commercialStateStore
+                systemHealthStore: systemHealthStore
             )
         case .shortcuts:
             hotKeysSection
@@ -184,12 +180,14 @@ extension SettingsView {
                 }
             )
             ddcBridgeSection
-        case .license:
-            CommercialSettingsSection(
-                store: commercialStateStore,
-                updateProvider: updateProvider
-            )
         }
+    }
+
+    private var multiOutputEnabled: Binding<Bool> {
+        Binding(
+            get: { settingsStore.settings.featureOverridesByID[DisplayPilotFeatureID.multiOutputAudio.rawValue] ?? true },
+            set: { settingsStore.setFeatureOverride($0, for: .multiOutputAudio) }
+        )
     }
 
     private var hasDisplayControlRuntimeAccess: Bool {
@@ -201,14 +199,6 @@ extension SettingsView {
     }
 
     private func hasRuntimeAccess(for id: DisplayPilotFeatureID) -> Bool {
-        guard commercialStateStore.allowsApplicationRuntime,
-              commercialStateStore.allowsProductActions
-        else { return false }
-        return DisplayPilotFeatureCatalog.hasRuntimeAccess(
-            id,
-            settings: settingsStore.settings
-        ) { descriptor in
-            commercialStateStore.featureAccessState(for: descriptor).isAllowed
-        }
+        DisplayPilotFeatureCatalog.hasRuntimeAccess(id, settings: settingsStore.settings)
     }
 }

@@ -116,7 +116,6 @@ enum RecorderProjectEditorStoreError: Error, Equatable, LocalizedError, Sendable
     case chapterMissing(UUID)
     case recoveryNotRequired
     case invalidEditorValue
-    case productAccessRequired
 
     var errorDescription: String? {
         switch self {
@@ -142,11 +141,6 @@ enum RecorderProjectEditorStoreError: Error, Equatable, LocalizedError, Sendable
             "Für dieses Projekt ist keine Wiederherstellungsbestätigung erforderlich."
         case .invalidEditorValue:
             "Der eingegebene Wert liegt außerhalb des erlaubten Bereichs."
-        case .productAccessRequired:
-            L10n.string(
-                "recorder.license.editorReadOnly",
-                "Dieses Projekt bleibt les- und exportierbar. Änderungen benötigen nach Trial-Ablauf eine aktive Lizenz."
-            )
         }
     }
 }

@@ -11,13 +11,12 @@ extension AppDelegate {
         if let reason = ScreenshotShortcutOverrideSkipReason.evaluate(
             replacesSystemShortcuts: configuration.replacesSystemScreenshotShortcuts,
             extensionEnabled: { isExtensionFeatureEnabled(.screenshotClipper) },
-            sessionAllowed: { allowsSessionSensitiveActions },
-            productAccess: { requireCommercialProductAccess(presentLicense: false) }
+            sessionAllowed: { allowsSessionSensitiveActions }
         ) {
             DisplayPilotLog.hotKey.info(
                 "macOS screenshot shortcut override skipped: \(reason.rawValue, privacy: .public)"
             )
-            scheduleScreenshotShortcutOverrideRetry(after: reason, attempt: retryAttempt)
+            if reason.isTransient { scheduleScreenshotShortcutOverrideRetry(attempt: retryAttempt) }
             return
         }
 
@@ -34,20 +33,20 @@ extension AppDelegate {
                 "macOS screenshot shortcut override waits for \(names, privacy: .public)"
             )
             container.extensionPlatformStore.replaceScreenshotShortcutOverrideState(.missingPermissions(missing))
+            scheduleScreenshotShortcutOverrideRetry(attempt: retryAttempt)
         } catch {
             container.extensionPlatformStore.replaceScreenshotShortcutOverrideState(.failed)
             DisplayPilotLog.hotKey.error("macOS screenshot shortcut override failed without sensitive details")
+            scheduleScreenshotShortcutOverrideRetry(attempt: retryAttempt)
         }
     }
 
     /// Unlock and wake resume the hot keys before the extension runtime and
-    /// commercial state settle, so a transient refusal is retried a few times
+    /// feature state settle, so a transient refusal is retried a few times
     /// instead of leaving the shortcuts with macOS until the next activation.
-    private func scheduleScreenshotShortcutOverrideRetry(
-        after reason: ScreenshotShortcutOverrideSkipReason,
-        attempt: Int
-    ) {
-        guard reason.isTransient, attempt < ScreenshotShortcutOverrideSkipReason.retryDelays.count else { return }
+    /// Permission checks can be wrong for a moment after wake as well.
+    private func scheduleScreenshotShortcutOverrideRetry(attempt: Int) {
+        guard attempt < ScreenshotShortcutOverrideSkipReason.retryDelays.count else { return }
         let delay = ScreenshotShortcutOverrideSkipReason.retryDelays[attempt]
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, screenshotShortcutOverrideService == nil else { return }
@@ -64,8 +63,7 @@ extension AppDelegate {
     private func handleScreenshotShortcutOverride(_ action: ScreenshotShortcutOverrideAction) {
         guard container.extensionPlatformStore.screenshotShortcutOverrideState == .active,
               allowsSessionSensitiveActions,
-              isExtensionFeatureEnabled(.screenshotClipper),
-              requireCommercialProductAccess(presentLicense: false)
+              isExtensionFeatureEnabled(.screenshotClipper)
         else { return }
 
         let privacySettings = container.privacyGuardStore.settings
@@ -111,25 +109,22 @@ enum ScreenshotShortcutOverrideSkipReason: String, Equatable {
     case disabledInSettings
     case extensionUnavailable
     case sessionLocked
-    case productAccessPending
 
     static let retryDelays: [TimeInterval] = [2, 8, 30]
 
     /// Settings are the user's choice and a locked session resumes the hot
-    /// keys itself; the runtime and license checks can clear on their own
-    /// shortly after unlock, wake or launch.
-    var isTransient: Bool { self == .extensionUnavailable || self == .productAccessPending }
+    /// keys itself; the runtime check can clear on its own shortly after
+    /// unlock, wake or launch.
+    var isTransient: Bool { self == .extensionUnavailable }
 
     @MainActor
     static func evaluate(
         replacesSystemShortcuts: Bool,
         extensionEnabled: () -> Bool,
-        sessionAllowed: () -> Bool,
-        productAccess: () -> Bool
+        sessionAllowed: () -> Bool
     ) -> ScreenshotShortcutOverrideSkipReason? {
         guard replacesSystemShortcuts else { return .disabledInSettings }
         guard sessionAllowed() else { return .sessionLocked }
-        guard productAccess() else { return .productAccessPending }
         guard extensionEnabled() else { return .extensionUnavailable }
         return nil
     }
