@@ -115,9 +115,11 @@ extension DisplayPilotSettings {
             normalized.windowSwitcher.migrateSchema11DefaultActions()
         }
 
+        let missingQuickActions = HotKeyAction.quickActionShortcuts.filter { normalized.hotKeys[$0.rawValue] == nil }
         for action in HotKeyAction.allCases where normalized.hotKeys[action.rawValue] == nil {
             normalized.hotKeys[action.rawValue] = action.defaultShortcut
         }
+        normalized.yieldQuickActionDefaultsToExisting(missingQuickActions)
 
         normalized.input.routingProfiles = InputRoutingProfile.normalizedProfiles(
             normalized.input.routingProfiles,

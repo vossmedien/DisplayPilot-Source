@@ -3,117 +3,37 @@ import Foundation
 import Synchronization
 
 extension SynchronizedAudioOutputEngine {
-    /// One process tap with its private reader device. Its IO thread writes
-    /// every captured block into one mix input per sink.
-    final class CaptureSource: @unchecked Sendable {
-        let tap: SystemAudioTap.Tap
-        let aggregateID: AudioObjectID
-        let isGlobal: Bool
-        /// One per sink that had a free mix slot; `sinkUIDs` names each one.
-        let inputs: [AudioMixInput]
-        let sinkUIDs: [String]
-        let slots: [AudioMixSlot]
-        let peakBits = Atomic<UInt32>(0)
-        var processes: [AudioObjectID]
-        var procID: AudioDeviceIOProcID?
-        private let scratch = UnsafeMutablePointer<Float>.allocate(capacity: SynchronizedAudioOutputEngine.maxFrames * 2)
-
-        init(
-            tap: SystemAudioTap.Tap, aggregateID: AudioObjectID, isGlobal: Bool,
-            processes: [AudioObjectID], inputs: [AudioMixInput], sinkUIDs: [String], slots: [AudioMixSlot]
-        ) {
-            self.sinkUIDs = sinkUIDs
-            self.tap = tap
-            self.aggregateID = aggregateID
-            self.isGlobal = isGlobal
-            self.processes = processes
-            self.inputs = inputs
-            self.slots = slots
-        }
-
-        deinit { scratch.deallocate() }
-
-        func setGain(_ gain: Float) {
-            for input in inputs { input.targetGain = gain }
-        }
-
-        /// Stops capture before releasing the device mix slots, so no IO cycle
-        /// writes a ring after its slot went inactive.
-        func stop() {
-            if let procID {
-                AudioDeviceStop(aggregateID, procID)
-                AudioDeviceDestroyIOProcID(aggregateID, procID)
-            }
-            procID = nil
-            for slot in slots { slot.detach() }
-            AudioHardwareDestroyAggregateDevice(aggregateID)
-            AudioHardwareDestroyProcessTap(tap.id)
-        }
-
-        /// Real-time capture: interleaves, meters and fans out one block.
-        func capture(_ input: UnsafePointer<AudioBufferList>, testTone: TestToneInjection, masterGain: Float) {
-            let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-            guard let first = buffers.first, let left = first.mData?.assumingMemoryBound(to: Float.self) else { return }
-            let samples: UnsafePointer<Float>
-            let count: Int
-            if first.mNumberChannels >= 2 {
-                samples = UnsafePointer(left)
-                count = min(Int(first.mDataByteSize) / MemoryLayout<Float>.size, SynchronizedAudioOutputEngine.maxFrames * 2)
-            } else {
-                // Non-interleaved tap: one buffer per channel.
-                let frames = min(Int(first.mDataByteSize) / MemoryLayout<Float>.size, SynchronizedAudioOutputEngine.maxFrames)
-                let right = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) ?? left : left
-                for frame in 0..<frames {
-                    scratch[frame * 2] = left[frame]
-                    scratch[frame * 2 + 1] = right[frame]
-                }
-                samples = UnsafePointer(scratch)
-                count = frames * 2
-            }
-            var peak: Float = 0
-            for index in 0..<count { peak = max(peak, abs(samples[index])) }
-            if peak > Float(bitPattern: peakBits.load(ordering: .relaxed)) {
-                peakBits.store(peak.bitPattern, ordering: .relaxed)
-            }
-            // During calibration the global source plays the test tone and
-            // every app source stays silent, so the microphone hears only it.
-            if isGlobal {
-                if testTone.write(into: inputs, frames: count / 2, masterGain: masterGain) { return }
-            } else if testTone.isActive {
-                for input in inputs { input.ring.writeSilence(frames: count / 2) }
-                return
-            }
-            for input in inputs { input.ring.write(samples, count: count) }
-        }
-    }
-
     /// Adds, removes and retunes sources to match `specs` while playing.
-    /// Changing a source's processes updates its tap in place (no gap). A
-    /// source that cannot start is skipped; its id is returned.
+    /// Changing a source's processes updates its tap in place (no gap); moving
+    /// it to another device builds a new tap. A source that cannot start is
+    /// not tapped; its id is returned.
     @discardableResult
     func setSources(_ specs: [SourceSpec]) -> [String] {
         guard let clockDeviceUID else { return specs.map(\.id) }
-        var failed: [String] = []
-        let wanted = Set(specs.map(\.id))
-        for (id, source) in sources where !wanted.contains(id) {
-            source.stop()
-            sources.removeValue(forKey: id)
-        }
-        for spec in specs {
-            if let source = sources[spec.id] {
-                let processes = spec.processes
-                if processes != source.processes {
-                    SystemAudioTap.update(source.tap, processes: processes, isGlobal: source.isGlobal)
-                    source.processes = processes
+        return AudioSourceReconciler.apply(
+            specs, to: &sources,
+            isCurrent: { isCurrent($0, for: $1, clockDeviceUID: clockDeviceUID) },
+            retune: { source, spec in
+                if spec.processes != source.processes {
+                    SystemAudioTap.update(source.tap, processes: spec.processes, isGlobal: source.isGlobal)
+                    source.processes = spec.processes
                 }
                 source.setGain(spec.gain)
-            } else if let source = try? makeSource(spec, clockDeviceUID: clockDeviceUID) {
-                sources[spec.id] = source
-            } else {
-                failed.append(spec.id)
-            }
-        }
-        return failed
+            },
+            make: { try makeSource($0, clockDeviceUID: clockDeviceUID) },
+            stop: { $0.stop() }
+        )
+    }
+
+    private func isCurrent(_ source: CaptureSource, for spec: SourceSpec, clockDeviceUID: String) -> Bool {
+        guard source.targets == Self.targets(for: spec, in: sinks).map(ObjectIdentifier.init),
+              source.clockDeviceUID == clockDeviceUID
+        else { return false }
+        // Sources of a single device outlive device changes elsewhere, so their
+        // clock and capture format can go stale without an engine restart.
+        guard spec.sinkUID != nil else { return true }
+        return source.clockDeviceID == MultiOutputAudioService.deviceID(forUID: clockDeviceUID)
+            && (try? SystemAudioTap.sampleRate(of: source.tap.id)) ?? source.sampleRate == source.sampleRate
     }
 
     /// Index of `uid` among the global source's inputs, for the test tone.
@@ -155,7 +75,8 @@ extension SynchronizedAudioOutputEngine {
         var inputs: [AudioMixInput] = []
         var sinkUIDs: [String] = []
         var slots: [AudioMixSlot] = []
-        for sink in sinks {
+        let targets = Self.targets(for: spec, in: sinks)
+        for sink in targets {
             guard let slot = sink.slots.first(where: \.isReusable) else { continue }
             let input = AudioMixInput(
                 capacityFrames: Int(sourceRate * 2),
@@ -174,9 +95,16 @@ extension SynchronizedAudioOutputEngine {
             sinkUIDs.append(sink.uid)
             slots.append(slot)
         }
+        // A tap mutes its app, so it must never exist without a device to play on.
+        guard !inputs.isEmpty else {
+            AudioHardwareDestroyAggregateDevice(aggregateID)
+            AudioHardwareDestroyProcessTap(tap.id)
+            throw EngineError.coreAudio("tap-sink", kAudioHardwareBadDeviceError)
+        }
         let source = CaptureSource(
             tap: tap, aggregateID: aggregateID, isGlobal: isGlobal,
-            processes: spec.processes, inputs: inputs, sinkUIDs: sinkUIDs, slots: slots
+            processes: spec.processes, inputs: inputs, sinkUIDs: sinkUIDs, slots: slots,
+            targets: targets.map(ObjectIdentifier.init), clockDeviceUID: clockDeviceUID, sampleRate: sourceRate
         )
         if isGlobal { testTone.prepare(sampleRate: sourceRate) }
         let testTone = self.testTone

@@ -27,6 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var presentationModeHotKeyService: HotKeyService?
     var commandPaletteHotKeyService: HotKeyService?
     var quickPanelHotKeyService: HotKeyService?
+    var quickActionHotKeyServices: [any HotKeyManaging] = []
+    var makeQuickActionHotKey: (HotKeyService.Descriptor, @escaping @Sendable () -> Void) -> any HotKeyManaging = {
+        HotKeyService(descriptor: $0, onPressed: $1)
+    }
+    lazy var quickActions = QuickActions()
     var screenshotShortcutOverrideService: ScreenshotShortcutOverrideService?
     var automationHotKeyServices: [HotKeyService] = []
     var focusedMediaKeyService: FocusedMediaKeyService?

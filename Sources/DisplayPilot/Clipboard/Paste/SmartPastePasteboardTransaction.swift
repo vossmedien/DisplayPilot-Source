@@ -78,6 +78,7 @@ final class SmartPastePasteboardTransaction {
     func beginTemporaryWrite(
         _ text: String,
         asTabularText: Bool = false,
+        keeping markers: [SmartPastePasteboardSnapshot.Representation] = [],
         restoring snapshot: SmartPastePasteboardSnapshot
     ) throws -> SmartPastePasteboardRestoreLease {
         guard pasteboard.changeCount == snapshot.changeCount else {
@@ -88,6 +89,9 @@ final class SmartPastePasteboardTransaction {
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         if asTabularText { item.setString(text, forType: .tabularText) }
+        for marker in markers {
+            item.setData(marker.data, forType: .init(marker.typeIdentifier))
+        }
         item.setString(ownerToken, forType: ClipboardPasteboardTypes.selfWrite)
 
         pasteboard.clearContents()

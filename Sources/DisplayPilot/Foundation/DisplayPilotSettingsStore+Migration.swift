@@ -43,6 +43,7 @@ extension DisplayPilotSettingsStore {
         if let imported = AltTabPreferenceImporter().importFromInstalledPreferences(baseSettings: migrated.windowSwitcher) {
             migrated.windowSwitcher = imported.settings
         }
+        migrated.yieldQuickActionDefaultsToExisting(HotKeyAction.quickActionShortcuts)
         hydrateSecureSettings(in: &migrated, secureStore: secureStore)
         return migrated
     }

@@ -9,15 +9,17 @@ extension AppVolumeStore {
         AppVolumeStatusItemController.shared?.refresh()
     }
 
-    /// Adjusted, running apps and the gain each gets; untouched apps stay out.
+    /// Running apps with their own level or output; untouched apps stay out.
     nonisolated static func plans(for sources: [AudioSourceApp], settings: AppVolumeSettings) -> [AudioRouter.AppPlan] {
         sources.compactMap { source in
-            guard let setting = settings.byBundleIdentifier[source.bundleIdentifier], setting.isAdjusted
+            guard let setting = settings.byBundleIdentifier[source.bundleIdentifier], setting.isRemembered
             else { return nil }
             return AudioRouter.AppPlan(
                 bundleIdentifier: source.bundleIdentifier,
                 processes: source.processObjectIDs,
-                gain: setting.isMuted ? 0 : AppVolumeLevel.gain(for: setting.level)
+                gain: setting.isMuted ? 0 : setting.isAdjusted ? AppVolumeLevel.gain(for: setting.level) : 1,
+                outputUID: setting.outputDeviceUID,
+                adjustsLevel: setting.isAdjusted
             )
         }
     }

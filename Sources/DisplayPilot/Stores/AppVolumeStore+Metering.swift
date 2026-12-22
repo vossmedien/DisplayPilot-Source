@@ -5,6 +5,7 @@ extension AppVolumeStore {
     func beginMetering() {
         meteringClients += 1
         monitor.scheduleRefresh(immediately: true)
+        refreshOutputDevices()
         guard meteringTask == nil else { return }
         meteringTask = Task { @MainActor [weak self] in
             var sourceRefreshTicks = 0
@@ -18,6 +19,7 @@ extension AppVolumeStore {
                 if sourceRefreshTicks >= 5 {
                     sourceRefreshTicks = 0
                     monitor.scheduleRefresh(immediately: true)
+                    refreshOutputDevices()
                 }
                 let measured = await router.takeSourcePeaks()
                 var next: [String: Float] = [:]

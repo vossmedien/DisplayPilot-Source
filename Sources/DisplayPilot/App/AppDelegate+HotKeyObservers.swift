@@ -17,6 +17,23 @@ extension AppDelegate {
         observeHotKey(hotKeyStore.$presentationModeShortcut)
         observeHotKey(hotKeyStore.$commandPaletteShortcut)
         observeHotKey(hotKeyStore.$quickPanelShortcut)
+        observeHotKey(hotKeyStore.$switchAudioOutputShortcut)
+        observeHotKey(hotKeyStore.$toggleMicrophoneMuteShortcut)
+        observeHotKey(hotKeyStore.$pastePlainTextShortcut)
+        container.settingsStore.$settings
+            .map { settings in
+                [DisplayPilotFeatureID.appVolume, .clipboardHistory].map {
+                    DisplayPilotFeatureCatalog.hasRuntimeAccess($0, settings: settings)
+                }
+            }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.configureHotKeys()
+                }
+            }
+            .store(in: &cancellables)
         container.settingsStore.$settings
             .map { settings in
                 QuickPanelRuntimeConfiguration(

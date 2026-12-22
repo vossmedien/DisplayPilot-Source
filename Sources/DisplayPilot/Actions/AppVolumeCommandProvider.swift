@@ -27,7 +27,7 @@ final class AppVolumeCommandProvider: DisplayPilotCommandProviding {
                 mode: isMuted ? .unmute : .mute, level: store.level(for: app.bundleIdentifier)
             )
             commands.append(command(toggle, image: isMuted ? "speaker.wave.2" : "speaker.slash", keywords: keywords + [app.name]))
-            if store.settings.byBundleIdentifier[app.bundleIdentifier] != nil {
+            if store.settings.byBundleIdentifier[app.bundleIdentifier]?.isAdjusted == true {
                 let reset = AppVolumeAutomationCommand(bundleIdentifier: app.bundleIdentifier, appName: app.name, mode: .reset, level: 1)
                 commands.append(command(reset, image: "arrow.uturn.backward", keywords: keywords + [app.name]))
             }

@@ -46,6 +46,8 @@ enum DisplayPilotCommandCatalog {
         command("extension.screenshot", "Screenshot aufnehmen", nil, "rectangle.dashed", .suggested, ["screenshot", "clipper", "capture", "fenster", "display", "scrolling"], .runExtension(extensionID: .screenshotClipper, commandID: .captureScreenshot)),
         command("clipboard.pause", "Zwischenablage-Aufnahme pausieren", nil, "pause.circle", .clipboard, ["capture", "privacy"], .setClipboardCapturePaused(true)),
         command("clipboard.resume", "Zwischenablage-Aufnahme fortsetzen", nil, "play.circle", .clipboard, ["capture"], .setClipboardCapturePaused(false)),
+        command("audio.switchOutput", "Tonausgabe wechseln", nil, "speaker.wave.2", .suggested, ["audio", "ton", "lautsprecher", "kopfhörer", "output"], .switchAudioOutput),
+        command("audio.microphoneMute", "Mikrofon stumm oder an", nil, "mic.slash", .suggested, ["audio", "mic", "mute", "stumm"], .toggleMicrophoneMute),
         command("settings.general", "Allgemeine Einstellungen öffnen", nil, "gearshape", .settings, ["preferences"], .openSettings(.general)),
         command("settings.windows", "Fenster-Einstellungen öffnen", nil, "macwindow", .settings, ["preferences", "snap"], .openSettings(.windows)),
         command("settings.clipboard", "Zwischenablage-Einstellungen öffnen", nil, "list.clipboard", .settings, ["preferences"], .openSettings(.clipboard)),

@@ -14,6 +14,8 @@ enum DisplayPilotActionRequest: Equatable, Sendable {
     case showClipboardShelf
     case showSmartPaste(format: SmartPasteFormat)
     case showCleanURL
+    case switchAudioOutput
+    case toggleMicrophoneMute
     case showQuickPanel
     case setClipboardCapturePaused(Bool)
     case focusWindow(itemID: String)

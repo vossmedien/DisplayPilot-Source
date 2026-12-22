@@ -67,6 +67,8 @@ extension AppDelegate {
     /// Parked windows and raised audio levels outlive the process. This runs
     /// before `applicationWillTerminate`, whose suspend barrier blocks both.
     func handBackForeignStateBeforeTermination() async {
+        quickActions.plainTextPaste.cancel()
+        quickActions.microphone.restoreForTermination()
         await TerminationCleanup.run(timeout: .seconds(3)) { [weak self] in
             guard let self, !container.windowTabGroupStore.groups.isEmpty else { return }
             windowTabGroupCoordinator?.stop(revealsWindows: true)
@@ -111,6 +113,9 @@ extension AppDelegate {
         presentationModeHotKeyService?.unregister()
         commandPaletteHotKeyService?.unregister()
         quickPanelHotKeyService?.unregister()
+        unregisterQuickActionHotKeys()
+        quickActions.plainTextPaste.cancel()
+        quickActions.microphone.restoreForTermination()
         stopScreenshotShortcutOverride()
         automationHotKeyServices.forEach { $0.unregister() }
         alwaysAwakeStore.suspendForTermination()

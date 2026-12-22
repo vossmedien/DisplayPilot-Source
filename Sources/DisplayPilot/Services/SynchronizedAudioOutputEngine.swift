@@ -3,8 +3,8 @@ import Foundation
 import Synchronization
 
 /// DisplayPilot's single audio path. Capture sources (a global tap while
-/// playing on several devices, one tap per app with its own level) feed every
-/// output device ("sink"); each sink mixes its sources with a real per-device
+/// playing on several devices, one tap per app with its own level or output)
+/// feed every output device ("sink") or one of them; each sink mixes its sources with a real per-device
 /// delay, gain and channel role. macOS multi-output devices cannot delay a
 /// fast speaker to match a TV and cannot scale single apps, so DisplayPilot
 /// captures with process taps (tapped apps muted at their original output)
@@ -29,6 +29,8 @@ final class SynchronizedAudioOutputEngine: @unchecked Sendable {
         let id: String
         var kind: Kind
         var gain: Float
+        /// The one device this source plays on; nil feeds every device.
+        var sinkUID: String? = nil
     }
 
     enum EngineError: LocalizedError {
@@ -84,9 +86,9 @@ final class SynchronizedAudioOutputEngine: @unchecked Sendable {
     }
 
     let master = GainBox()
-    private(set) var sinks: [Sink] = []
+    var sinks: [Sink] = []
     var sources: [String: CaptureSource] = [:]
-    private(set) var clockDeviceUID: String?
+    var clockDeviceUID: String?
     let testTone = TestToneInjection()
 
     var isRunning: Bool { !sinks.isEmpty }

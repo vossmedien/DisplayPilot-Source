@@ -33,7 +33,7 @@ struct WorkspaceSceneAppVolumeEditor: View {
                     Label(L10n.string("workspace.scene.appVolume.add", "App-Lautstärke hinzufügen"), systemImage: "plus")
                 }
                 Button(L10n.string("workspace.scene.appVolume.capture", "Aktuelle Pegel übernehmen")) { captureCurrent() }
-                    .disabled(AppVolumeStore.shared?.settings.byBundleIdentifier.isEmpty != false)
+                    .disabled(AppVolumeStore.shared?.settings.byBundleIdentifier.values.contains(where: \.isAdjusted) != true)
                     .help(L10n.string(
                         "workspace.scene.appVolume.capture.help",
                         "Übernimmt alle derzeit angepassten App-Lautstärken in diese Szene."
@@ -60,6 +60,7 @@ struct WorkspaceSceneAppVolumeEditor: View {
     private func captureCurrent() {
         guard let settings = AppVolumeStore.shared?.settings else { return }
         let captured = settings.byBundleIdentifier
+            .filter { $0.value.isAdjusted }
             .sorted { $0.value.name.localizedStandardCompare($1.value.name) == .orderedAscending }
             .map { bundle, setting in
                 AppVolumeAutomationCommand(

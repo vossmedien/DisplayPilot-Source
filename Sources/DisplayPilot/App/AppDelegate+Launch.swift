@@ -94,6 +94,7 @@ extension AppDelegate {
             .sink { [weak self] _ in self?.configureFocusedMediaKeys() }
             .store(in: &cancellables)
         configureAudioRuntime()
+        if container.uiQAMode == nil { quickActions.microphone.recoverAfterCrash() }
         self.snapHUDPanelController = SnapHUDPanelController(
             windowLayoutStore: windowLayoutStore,
             windowTabGroupStore: container.windowTabGroupStore,

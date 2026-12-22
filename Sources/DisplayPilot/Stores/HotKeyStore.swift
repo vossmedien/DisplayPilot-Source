@@ -12,6 +12,9 @@ final class HotKeyStore: ObservableObject {
     @Published private(set) var presentationModeShortcut: AppHotKey
     @Published private(set) var commandPaletteShortcut: AppHotKey
     @Published private(set) var quickPanelShortcut: AppHotKey
+    @Published private(set) var switchAudioOutputShortcut: AppHotKey
+    @Published private(set) var toggleMicrophoneMuteShortcut: AppHotKey
+    @Published private(set) var pastePlainTextShortcut: AppHotKey
 
     private let settingsStore: DisplayPilotSettingsStore
 
@@ -24,6 +27,9 @@ final class HotKeyStore: ObservableObject {
         self.presentationModeShortcut = settingsStore.hotKey(for: .presentationMode)
         self.commandPaletteShortcut = settingsStore.hotKey(for: .commandPalette)
         self.quickPanelShortcut = settingsStore.hotKey(for: .quickPanel)
+        self.switchAudioOutputShortcut = settingsStore.hotKey(for: .switchAudioOutput)
+        self.toggleMicrophoneMuteShortcut = settingsStore.hotKey(for: .toggleMicrophoneMute)
+        self.pastePlainTextShortcut = settingsStore.hotKey(for: .pastePlainText)
     }
 
     func shortcut(for action: HotKeyAction) -> AppHotKey {
@@ -42,6 +48,12 @@ final class HotKeyStore: ObservableObject {
             commandPaletteShortcut
         case .quickPanel:
             quickPanelShortcut
+        case .switchAudioOutput:
+            switchAudioOutputShortcut
+        case .toggleMicrophoneMute:
+            toggleMicrophoneMuteShortcut
+        case .pastePlainText:
+            pastePlainTextShortcut
         }
     }
 
@@ -67,6 +79,12 @@ final class HotKeyStore: ObservableObject {
             commandPaletteShortcut = shortcut
         case .quickPanel:
             quickPanelShortcut = shortcut
+        case .switchAudioOutput:
+            switchAudioOutputShortcut = shortcut
+        case .toggleMicrophoneMute:
+            toggleMicrophoneMuteShortcut = shortcut
+        case .pastePlainText:
+            pastePlainTextShortcut = shortcut
         }
 
         settingsStore.setHotKey(shortcut, for: action)
@@ -85,5 +103,8 @@ final class HotKeyStore: ObservableObject {
         presentationModeShortcut = settingsStore.hotKey(for: .presentationMode)
         commandPaletteShortcut = settingsStore.hotKey(for: .commandPalette)
         quickPanelShortcut = settingsStore.hotKey(for: .quickPanel)
+        switchAudioOutputShortcut = settingsStore.hotKey(for: .switchAudioOutput)
+        toggleMicrophoneMuteShortcut = settingsStore.hotKey(for: .toggleMicrophoneMute)
+        pastePlainTextShortcut = settingsStore.hotKey(for: .pastePlainText)
     }
 }

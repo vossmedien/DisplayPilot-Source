@@ -15,6 +15,8 @@ extension AppDelegate {
         presentationModeHotKeyService?.unregister()
         commandPaletteHotKeyService?.unregister()
         quickPanelHotKeyService?.unregister()
+        unregisterQuickActionHotKeys()
+        quickActions.plainTextPaste.cancel()
         stopScreenshotShortcutOverride()
         automationHotKeyServices.forEach { $0.unregister() }
         automationHotKeyServices.removeAll()

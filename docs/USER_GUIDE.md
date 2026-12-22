@@ -665,6 +665,25 @@ Alle Einstiegswege lösen registrierte DisplayPilot-Aktionen aus. Voraussetzunge
 1. **Hotkey reagiert nicht** — Prüfe Eingabeüberwachung, Konflikte und ob die Zielaktion aktuell verfügbar ist. Weise testweise eine andere eindeutige Kombination zu.
 2. **Aktion fehlt in Spotlight** — Starte DisplayPilot, prüfe App-Intent-Verfügbarkeit und suche mit genauerem Namen. Nutze Command Palette als direkten Fallback.
 
+## Tonausgabe, Mikrofon und Text ohne Formatierung
+**Alltag** · 0.3.0
+Wechsle das Ausgabegerät, schalte das Mikrofon stumm und setze Text ohne Formatierung ein, ohne die aktuelle App zu verlassen.
+
+### Die drei Kurzbefehle
+Du änderst sie unter Einstellungen > Shortcuts.
+1. **Tonausgabe wechseln (⌃⌥⌘O)** — Schaltet auf das nächste angeschlossene Ausgabegerät und zeigt seinen Namen. Virtuelle Geräte werden übersprungen.
+2. **Mikrofon stummschalten (⌃⌥⌘S)** — Schaltet das Mikrofon des Mac stumm und wieder an. Wechselst du das Mikrofon, wird auch das neue stumm. Beim Beenden von DisplayPilot ist das Mikrofon wieder an.
+3. **Ohne Formatierung einsetzen (⌃⌥⌘V)** — Setzt den kopierten Text ohne Schriftart, Farbe und Links ein. Danach liegt wieder das Original in der Zwischenablage. Benötigt die Bedienungshilfen.
+
+### Eigenes Ausgabegerät pro App
+Öffne „Lautstärke pro App“ und wähle beim Lautsprechersymbol einer App ein Gerät, zum Beispiel Musik auf dem Fernseher und den Anruf auf dem Headset. „Wie System“ hebt die Wahl auf.
+
+### Grenzen und wichtige Hinweise
+- Ist das gewählte Gerät nicht verbunden, spielt die App über die Systemausgabe. Deine Wahl bleibt gespeichert.
+- Solange du auf mehreren Geräten gleichzeitig hörst, pausieren die eigenen Ausgabegeräte.
+- Einige Mikrofone lassen sich nicht stummschalten. DisplayPilot meldet dann, dass man dich weiterhin hört.
+- Ein eigenes Ausgabegerät braucht die Erlaubnis für Systemaudio. Der Ton wird weder aufgezeichnet noch gespeichert.
+
 ## Privacy Guard und Präsentationsmodus
 **Datenschutz** · 0.1.0 (Build 1) · 2026-08-04 · partially-verified
 Schütze sensible Fenster und Zwischenablage-Inhalte bei Bildschirmfreigaben mit sichtbaren, überprüfbaren Regeln.

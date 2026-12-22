@@ -10,6 +10,7 @@ extension AppDelegate {
         presentationModeHotKeyService?.unregister()
         commandPaletteHotKeyService?.unregister()
         quickPanelHotKeyService?.unregister()
+        unregisterQuickActionHotKeys()
 
         guard allowsSessionSensitiveActions, !foregroundPause.blocksShortcuts else { return }
 
@@ -145,6 +146,7 @@ extension AppDelegate {
            container.settingsStore.settings.commandPalette.isQuickPanelEnabled {
             registerBuiltInHotKey(quickPanelHotKeyService, logName: "Quick panel")
         }
+        configureQuickActionHotKeys()
         configureScreenshotShortcutOverride()
         container.extensionPlatformStore.updateReservedShortcuts(extensionReservedShortcuts())
     }

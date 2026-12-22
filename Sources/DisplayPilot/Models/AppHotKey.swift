@@ -8,11 +8,15 @@ struct AppHotKey: Codable, Equatable, Hashable, Sendable {
     let keyLabel: String
 
     var displayTitle: String {
-        "\(modifierSymbols)\(keyLabel)"
+        isUnassigned ? unassignedTitle : "\(modifierSymbols)\(keyLabel)"
     }
 
     var accessibilityTitle: String {
-        "\(modifierNames) \(keyLabel)"
+        isUnassigned ? unassignedTitle : "\(modifierNames) \(keyLabel)"
+    }
+
+    private var unassignedTitle: String {
+        L10n.string("hotkey.unassigned", "Nicht belegt")
     }
 
     private var modifierSymbols: String {
@@ -158,6 +162,9 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable, Sendable {
     case presentationMode
     case commandPalette
     case quickPanel
+    case switchAudioOutput
+    case toggleMicrophoneMute
+    case pastePlainText
 
     var id: String { rawValue }
 
@@ -177,6 +184,12 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable, Sendable {
             L10n.string("hotkey.commandPalette.title", "Befehlspalette")
         case .quickPanel:
             L10n.string("hotkey.quickPanel.title", "Quick Panel")
+        case .switchAudioOutput:
+            L10n.string("hotkey.switchAudioOutput.title", "Tonausgabe wechseln")
+        case .toggleMicrophoneMute:
+            L10n.string("hotkey.toggleMicrophoneMute.title", "Mikrofon stummschalten")
+        case .pastePlainText:
+            L10n.string("hotkey.pastePlainText.title", "Ohne Formatierung einsetzen")
         }
     }
 
@@ -208,6 +221,12 @@ enum HotKeyAction: String, CaseIterable, Codable, Identifiable, Sendable {
                 "hotkey.quickPanel.subtitle",
                 "Öffnet dieselben angehefteten Commands kompakt mit numerischer Schnellwahl."
             )
+        case .switchAudioOutput:
+            L10n.string("hotkey.switchAudioOutput.subtitle", "Wechselt zum nächsten Ausgabegerät.")
+        case .toggleMicrophoneMute:
+            L10n.string("hotkey.toggleMicrophoneMute.subtitle", "Schaltet dein Mikrofon stumm und wieder an.")
+        case .pastePlainText:
+            L10n.string("hotkey.pastePlainText.subtitle", "Setzt den kopierten Text als reinen Text ein.")
         }
     }
 }

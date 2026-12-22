@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One app in the mixer: icon, name, live level, slider, mute and reset.
+/// One app in the mixer: icon, name, live level, slider, output, mute and reset.
 struct AppVolumeMixerRow: View {
     @ObservedObject var store: AppVolumeStore
     let entry: AppVolumeEntry
@@ -20,7 +20,7 @@ struct AppVolumeMixerRow: View {
                     if let status {
                         Text(status)
                             .font(.caption2)
-                            .foregroundStyle(entry.isUnavailable ? .orange : .secondary)
+                            .foregroundStyle(isWarning ? .orange : .secondary)
                             .lineLimit(1)
                     }
                 }
@@ -31,6 +31,7 @@ struct AppVolumeMixerRow: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(entry.isAdjusted ? .primary : .secondary)
                     .frame(minWidth: 40, alignment: .trailing)
+                AppVolumeOutputMenu(store: store, entry: entry)
                 muteButton
                 if entry.isAdjusted { resetButton }
             }
@@ -58,14 +59,37 @@ struct AppVolumeMixerRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var isWarning: Bool {
+        if entry.isUnavailable { return true }
+        switch store.outputState(for: entry) {
+        case .missing, .failed: return true
+        case .system, .chosen, .paused: return false
+        }
+    }
+
     private var status: String? {
         if entry.isUnavailable {
             return L10n.string("appVolume.status.unavailable", "Kann gerade nicht geregelt werden")
         }
+        switch store.outputState(for: entry) {
+        case .missing(let device):
+            return L10n.format("appVolume.status.outputMissing", "%@ nicht verbunden · Systemausgabe", device)
+        case .failed(let device):
+            return L10n.format("appVolume.status.outputFailed", "%@ nicht nutzbar · Systemausgabe", device)
+        case .paused(let device):
+            return L10n.format("appVolume.status.outputPaused", "%@ pausiert · spielt auf mehreren Geräten", device)
+        case .chosen(let device):
+            return [activity, device].compactMap { $0 }.joined(separator: " · ")
+        case .system:
+            return activity
+        }
+    }
+
+    private var activity: String? {
         if entry.isPlaying { return L10n.string("appVolume.status.playing", "Spielt gerade") }
         if !entry.isRunning { return L10n.string("appVolume.status.notRunning", "Nicht geöffnet · gemerkt") }
         if isCompact { return nil }
-        return entry.isAdjusted
+        return entry.isAdjusted || entry.outputDeviceUID != nil
             ? L10n.string("appVolume.status.silent", "Still · gemerkt")
             : L10n.string("appVolume.status.ready", "Gerade still")
     }

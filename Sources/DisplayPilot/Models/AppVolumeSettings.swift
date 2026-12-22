@@ -1,15 +1,22 @@
 import Foundation
 
-/// Remembered per-app volume. Only apps the user changed are stored; every
-/// other app plays untouched at 100 %.
+/// Remembered per-app volume and output. Only apps the user changed are stored;
+/// every other app plays untouched at 100 % on the macOS output.
 struct AppVolumeSetting: Codable, Equatable, Sendable {
     /// Perceptual level, 0...maximumLevel (1 = unchanged).
     var level: Double = 1
     var isMuted = false
     /// Last known display name, to list the app while it is not running.
     var name: String
+    /// Own output device; nil follows the macOS output ("Wie System").
+    var outputDeviceUID: String? = nil
+    /// Last known device name, to show the choice while it is disconnected.
+    var outputDeviceName: String? = nil
 
+    /// Level or mute differ from the untouched app.
     var isAdjusted: Bool { isMuted || abs(level - 1) > 0.005 }
+    /// Worth remembering: adjusted or sent to its own device.
+    var isRemembered: Bool { isAdjusted || outputDeviceUID != nil }
 }
 
 struct AppVolumeSettings: Codable, Equatable, Sendable {
@@ -46,7 +53,9 @@ struct AppVolumeSettings: Codable, Equatable, Sendable {
             guard !key.isEmpty, setting.level.isFinite else { continue }
             var clamped = setting
             clamped.level = min(max(setting.level, 0), maximumLevel)
-            guard clamped.isAdjusted else { continue }
+            if clamped.outputDeviceUID?.isEmpty == true { clamped.outputDeviceUID = nil }
+            if clamped.outputDeviceUID == nil { clamped.outputDeviceName = nil }
+            guard clamped.isRemembered else { continue }
             result.byBundleIdentifier[key] = clamped
         }
         // Older monitors exposed the Simulator responsibility helper as an app.

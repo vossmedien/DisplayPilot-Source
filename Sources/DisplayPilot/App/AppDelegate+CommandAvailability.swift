@@ -44,7 +44,8 @@ extension AppDelegate {
             guard let descriptor = BuiltInExtensionCatalog.descriptor(id: extensionID) else { return nil }
             return DisplayPilotFeatureCatalog.featureDescriptor(for: descriptor)
         case .openSettings, .openApplication, .openFile,
-             .performApplicationMenuCommand, .copyGeneratedText, .showProjectAssets:
+             .performApplicationMenuCommand, .copyGeneratedText, .showProjectAssets,
+             .switchAudioOutput, .toggleMicrophoneMute:
             featureID = nil
         }
         return featureID.flatMap(DisplayPilotFeatureCatalog.coreDescriptor(id:))

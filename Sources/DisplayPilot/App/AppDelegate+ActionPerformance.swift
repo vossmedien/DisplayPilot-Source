@@ -139,6 +139,14 @@ extension AppDelegate {
                 return .failure(L10n.string("appVolume.disabled", "Lautstärke pro App ist ausgeschaltet."))
             }
             return .success(command.summary)
+        case .switchAudioOutput:
+            return quickActions.outputSwitcher.switchToNext()
+                ? .success(L10n.string("audioSwitch.title", "Tonausgabe"))
+                : .failure(L10n.string("audioSwitch.notSwitched", "Die Tonausgabe wurde nicht gewechselt."))
+        case .toggleMicrophoneMute:
+            return quickActions.microphone.toggle()
+                ? .success(L10n.string("microphone.title", "Mikrofon"))
+                : .failure(L10n.string("microphone.toggleFailed", "Das Mikrofon konnte nicht umgeschaltet werden."))
         case .setAlwaysAwake(let isEnabled):
             container.alwaysAwakeStore.setEnabled(isEnabled)
             if let error = container.alwaysAwakeStore.lastError { return .failure(error) }

@@ -68,7 +68,7 @@ extension AppVolumeStore {
                 && !isMuted(command.bundleIdentifier)
         case .mute: isMuted(command.bundleIdentifier)
         case .unmute: !isMuted(command.bundleIdentifier)
-        case .reset: settings.byBundleIdentifier[command.bundleIdentifier] == nil
+        case .reset: settings.byBundleIdentifier[command.bundleIdentifier]?.isAdjusted != true
         }
     }
 
@@ -76,6 +76,14 @@ extension AppVolumeStore {
     func replaceSettings(_ previous: AppVolumeSettings) {
         var next = previous
         next.showsMenuBarItem = settings.showsMenuBarItem
+        // Scenes never set output devices, so undo keeps the current choices.
+        for bundle in Set(next.byBundleIdentifier.keys).union(settings.byBundleIdentifier.keys) {
+            let current = settings.byBundleIdentifier[bundle]
+            var setting = next.byBundleIdentifier[bundle] ?? AppVolumeSetting(name: current?.name ?? bundle)
+            setting.outputDeviceUID = current?.outputDeviceUID
+            setting.outputDeviceName = current?.outputDeviceName
+            next.byBundleIdentifier[bundle] = setting.isRemembered ? setting : nil
+        }
         applyingReplacement(next)
     }
 

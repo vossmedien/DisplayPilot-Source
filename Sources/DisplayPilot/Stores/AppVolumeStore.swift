@@ -12,14 +12,16 @@ struct AppVolumeEntry: Identifiable, Equatable, Sendable {
     let isMuted: Bool
     /// The app has its own level but its tap could not start.
     let isUnavailable: Bool
+    var outputDeviceUID: String? = nil
+    var outputDeviceName: String? = nil
 
     var id: String { bundleIdentifier }
     var isAdjusted: Bool { isMuted || abs(level - 1) > 0.005 }
 }
 
-/// Per-app volume: detects playing apps, remembers levels per bundle ID and
-/// tells the `AudioRouter` which apps need their own tap. Apps at 100 % are
-/// never tapped and keep playing natively.
+/// Per-app volume and output: detects playing apps, remembers choices per bundle
+/// ID and tells the `AudioRouter` which apps need their own tap. Apps at 100 %
+/// on the macOS output are never tapped and keep playing natively.
 @MainActor
 final class AppVolumeStore: ObservableObject {
     /// Step of the keyboard shortcut and of VoiceOver increments.
@@ -31,7 +33,13 @@ final class AppVolumeStore: ObservableObject {
 
     @Published private(set) var sources: [AudioSourceApp] = []
     @Published private(set) var settings: AppVolumeSettings
-    @Published private(set) var unavailableBundleIdentifiers: Set<String> = []
+    @Published var unavailableBundleIdentifiers: Set<String> = []
+    /// nil until the devices were read once.
+    @Published var outputDevices: [AudioOutputDevice]?
+    @Published var failedOutputDeviceUIDs: Set<String> = []
+    /// Playing on several devices overrides the apps' own outputs.
+    @Published var isOutputPaused = false
+    var outputDevicesTask: Task<Void, Never>?
     @Published var peaks: [String: Float] = [:]
 
     let settingsStore: DisplayPilotSettingsStore
@@ -80,11 +88,7 @@ final class AppVolumeStore: ObservableObject {
         return settings.byBundleIdentifier
             .filter { !playing.contains($0.key) }
             .map { bundle, setting in
-                AppVolumeEntry(
-                    bundleIdentifier: bundle, name: setting.name, isRunning: running.contains(bundle),
-                    isPlaying: false, level: setting.level, isMuted: setting.isMuted,
-                    isUnavailable: unavailableBundleIdentifiers.contains(bundle)
-                )
+                makeEntry(bundle, name: setting.name, isRunning: running.contains(bundle), isPlaying: false)
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -92,6 +96,8 @@ final class AppVolumeStore: ObservableObject {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        router.onStateChange = { [weak self] in self?.routerDidChange() }
+        refreshOutputDevices()
         monitor.onChange = { [weak self] apps in
             self?.sources = apps
             self?.reconcile()
@@ -115,6 +121,7 @@ final class AppVolumeStore: ObservableObject {
         Self.keyRoutingActive.set(false)
         monitor.stop()
         monitor.onChange = nil
+        router.onStateChange = nil
         settingsObserver = nil
         sources = []
         Task { await router.setApps([]) }
@@ -139,9 +146,11 @@ final class AppVolumeStore: ObservableObject {
         update(bundleIdentifier, name: name) { $0.isMuted.toggle() }
     }
 
+    /// Back to 100 % and unmuted; the chosen output device stays.
     func reset(_ bundleIdentifier: String) {
         var next = settings
-        next.byBundleIdentifier.removeValue(forKey: bundleIdentifier)
+        next.byBundleIdentifier[bundleIdentifier]?.level = 1
+        next.byBundleIdentifier[bundleIdentifier]?.isMuted = false
         apply(next)
     }
 
@@ -177,14 +186,10 @@ final class AppVolumeStore: ObservableObject {
             toggleMute(bundle, name: name)
         }
         let source = sources.first { $0.bundleIdentifier == bundle }
-        return AppVolumeEntry(
-            bundleIdentifier: bundle, name: name, isRunning: true, isPlaying: source?.isPlaying ?? false,
-            level: level(for: bundle), isMuted: isMuted(bundle),
-            isUnavailable: unavailableBundleIdentifiers.contains(bundle)
-        )
+        return makeEntry(bundle, name: name, isRunning: true, isPlaying: source?.isPlaying ?? false)
     }
 
-    private func update(_ bundleIdentifier: String, name: String, change: (inout AppVolumeSetting) -> Void) {
+    func update(_ bundleIdentifier: String, name: String, change: (inout AppVolumeSetting) -> Void) {
         var next = settings
         var setting = next.byBundleIdentifier[bundleIdentifier] ?? AppVolumeSetting(name: name)
         setting.name = name
@@ -204,24 +209,26 @@ final class AppVolumeStore: ObservableObject {
     }
 
     private func entry(for source: AudioSourceApp) -> AppVolumeEntry {
-        AppVolumeEntry(
-            bundleIdentifier: source.bundleIdentifier, name: source.name, isRunning: true,
-            isPlaying: source.isPlaying, level: level(for: source.bundleIdentifier),
-            isMuted: isMuted(source.bundleIdentifier),
-            isUnavailable: unavailableBundleIdentifiers.contains(source.bundleIdentifier)
+        makeEntry(source.bundleIdentifier, name: source.name, isRunning: true, isPlaying: source.isPlaying)
+    }
+
+    private func makeEntry(_ bundleIdentifier: String, name: String, isRunning: Bool, isPlaying: Bool) -> AppVolumeEntry {
+        let setting = settings.byBundleIdentifier[bundleIdentifier]
+        return AppVolumeEntry(
+            bundleIdentifier: bundleIdentifier, name: name, isRunning: isRunning, isPlaying: isPlaying,
+            level: level(for: bundleIdentifier), isMuted: isMuted(bundleIdentifier),
+            isUnavailable: unavailableBundleIdentifiers.contains(bundleIdentifier),
+            outputDeviceUID: setting?.outputDeviceUID, outputDeviceName: setting?.outputDeviceName
         )
     }
 
-    /// Only adjusted, running apps get a tap; everything else stays native.
+    /// Only changed, running apps get a tap; everything else stays native.
     func reconcile() {
         Self.keyRoutingActive.set(isRunning && isAvailable)
         let plans = isRunning && isAvailable ? Self.plans(for: sources, settings: settings) : []
         Task { [router] in
             await router.setApps(plans)
-            let failed = router.failedSourceIDs
-            unavailableBundleIdentifiers = Set(plans.map(\.bundleIdentifier).filter {
-                failed.contains(AudioRouter.appSourceID($0))
-            })
+            routerDidChange()
         }
     }
 }

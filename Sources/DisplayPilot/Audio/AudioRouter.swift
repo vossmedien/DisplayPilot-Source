@@ -1,9 +1,10 @@
+import AppKit
 import CoreAudio
 import Foundation
 
 /// Owns DisplayPilot's single audio engine and decides its topology from two
 /// inputs: the multi-output plan (several devices, delays, a global tap) and
-/// the apps that have their own level. Without either, nothing runs. Engine
+/// the apps that have their own level or output. Without either, nothing runs. Engine
 /// calls block on the HAL, so they run on one serial worker queue in order.
 @MainActor
 final class AudioRouter {
@@ -16,28 +17,38 @@ final class AudioRouter {
         let bundleIdentifier: String
         var processes: [AudioObjectID]
         var gain: Float
+        /// Chosen output device; nil follows the macOS output.
+        var outputUID: String? = nil
+        /// False for apps that only have their own output (100 %, not muted).
+        var adjustsLevel = true
     }
 
     enum Mode: Equatable, Sendable {
         case stopped
-        /// Adjusted apps play on the current macOS output; others stay native.
-        case appLevels(outputUID: String)
+        /// Changed apps play on their device; others stay native.
+        case apps
         case multiOutput
     }
 
     static let shared = AudioRouter()
-    static let globalSourceID = "global"
+    nonisolated static let globalSourceID = "global"
 
     let engine = SynchronizedAudioOutputEngine()
-    private let worker = DispatchQueue(label: "de.vossmedien.DisplayPilot.audio-router", qos: .userInitiated)
+    let worker = DispatchQueue(label: "de.vossmedien.DisplayPilot.audio-router", qos: .userInitiated)
     private(set) var multiOutput: MultiOutputPlan?
     private(set) var apps: [AppPlan] = []
     private(set) var mode: Mode = .stopped
     private(set) var failedSourceIDs: Set<String> = []
-    private var appliedSinkKey: String?
+    /// Chosen or system devices that could not start for the apps.
+    private(set) var failedDeviceUIDs: Set<String> = []
+    var appliedSinkKey: String?
     private var multiOutputMasterGain: Float = 1
     private var tail: Task<Void, Never>?
-    private var defaultOutputObserver: AudioObjectPropertyListenerBlock?
+    var systemObserver: AudioObjectPropertyListenerBlock?
+    var hardwareState: HardwareState?
+    var rateObservers: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    var wakeObserver: NSObjectProtocol?
+    var settleTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var retryAttempts = 0
     var onStateChange: (() -> Void)?
@@ -86,11 +97,11 @@ final class AudioRouter {
         return await run { engine.takeSourcePeaks() }
     }
 
-    static func appSourceID(_ bundleIdentifier: String) -> String { "app:\(bundleIdentifier)" }
+    nonisolated static func appSourceID(_ bundleIdentifier: String) -> String { "app:\(bundleIdentifier)" }
 
     // MARK: - Topology
 
-    private func reconcile() async throws -> [String] {
+    func reconcile() async throws -> [String] {
         let previous = tail
         let operation = Task { @MainActor [weak self] () throws -> [String] in
             await previous?.value
@@ -102,34 +113,23 @@ final class AudioRouter {
     }
 
     private func applyDesiredTopology() async throws -> [String] {
-        let desiredMode: Mode
-        let outputs: [SynchronizedAudioOutputEngine.Output]
-        let clockUID: String
-        if let multiOutput {
-            desiredMode = .multiOutput
-            outputs = multiOutput.outputs
-            clockUID = multiOutput.clockDeviceUID
-        } else if !apps.isEmpty, let defaultUID = MultiOutputAudioService.defaultOutputUID() {
-            desiredMode = .appLevels(outputUID: defaultUID)
-            outputs = [.init(uid: defaultUID, delayMilliseconds: 0, gain: 1)]
-            clockUID = defaultUID
-        } else {
-            desiredMode = .stopped
-            outputs = []
-            clockUID = ""
+        guard let multiOutput else {
+            await applyApps()
+            return []
         }
-        let sinkKey = desiredMode == .stopped ? nil : "\(desiredMode)|\(clockUID)|" + outputs.map(\.uid).joined(separator: ",")
-        let sources = sourceSpecs(for: desiredMode)
+        let outputs = multiOutput.outputs
+        let clockUID = multiOutput.clockDeviceUID
+        let sinkKey = "\(clockUID)|" + outputs.map(\.uid).joined(separator: ",")
+        let routes = AudioTopology.plan(multiOutput: multiOutput, apps: apps, connected: [], defaultUID: nil).routes
+        let excluded = routes.flatMap(\.app.processes)
+        let sources = [.init(id: Self.globalSourceID, kind: .global(excluding: excluded), gain: 1)]
+            + routes.map(Self.spec(for:))
         let restarts = sinkKey != appliedSinkKey
         let engine = self.engine
-        engine.masterGain = desiredMode == .multiOutput ? multiOutputMasterGain : 1
+        engine.masterGain = multiOutputMasterGain
 
         let result: Result<(failedDevices: [String], failedSources: [String]), Error> = await run {
             do {
-                guard sinkKey != nil else {
-                    engine.stop()
-                    return .success(([], []))
-                }
                 var failedDevices: [String] = []
                 if restarts {
                     failedDevices = try engine.start(outputs: outputs, clockDeviceUID: clockUID)
@@ -143,21 +143,14 @@ final class AudioRouter {
             }
         }
         DisplayPilotLog.audio.info(
-            "Audio router mode=\(String(describing: desiredMode), privacy: .public) restarted=\(restarts, privacy: .public) sources=\(sources.count, privacy: .public) apps=\(self.apps.map(\.bundleIdentifier).joined(separator: ","), privacy: .public)"
+            "Audio router mode=multiOutput restarted=\(restarts, privacy: .public) sources=\(sources.count, privacy: .public) apps=\(self.apps.map(\.bundleIdentifier).joined(separator: ","), privacy: .public)"
         )
         switch result {
         case .success(let failures):
-            if !failures.failedDevices.isEmpty || !failures.failedSources.isEmpty {
-                DisplayPilotLog.audio.error(
-                    "Audio router failures devices=\(failures.failedDevices.count, privacy: .public) sources=\(failures.failedSources.joined(separator: ","), privacy: .public)"
-                )
-            }
             appliedSinkKey = sinkKey
-            mode = desiredMode
-            failedSourceIDs = Set(failures.failedSources)
-            scheduleRetryIfNeeded()
-            observeDefaultOutput(desiredMode != .stopped && desiredMode != .multiOutput)
-            onStateChange?()
+            finish(mode: .multiOutput, failedSources: failures.failedSources, failedDevices: [])
+            logFailures(devices: failures.failedDevices.count, sources: failures.failedSources)
+            observeHardware(sinkDeviceIDs: [])
             return failures.failedDevices
         case .failure(let error):
             let failure = error as NSError
@@ -166,16 +159,38 @@ final class AudioRouter {
             )
             appliedSinkKey = nil
             mode = .stopped
-            observeDefaultOutput(false)
+            observeHardware(sinkDeviceIDs: [])
             onStateChange?()
             throw error
         }
     }
 
+    nonisolated static func spec(for route: AudioTopology.Route) -> SynchronizedAudioOutputEngine.SourceSpec {
+        .init(
+            id: appSourceID(route.app.bundleIdentifier), kind: .app(processes: route.app.processes),
+            gain: route.app.gain, sinkUID: route.sinkUID
+        )
+    }
+
+    func finish(mode: Mode, failedSources: [String], failedDevices: Set<String>) {
+        self.mode = mode
+        failedSourceIDs = Set(failedSources)
+        failedDeviceUIDs = failedDevices
+        scheduleRetryIfNeeded()
+        onStateChange?()
+    }
+
+    func logFailures(devices: Int, sources: [String]) {
+        guard devices > 0 || !sources.isEmpty else { return }
+        DisplayPilotLog.audio.error(
+            "Audio router failures devices=\(devices, privacy: .public) sources=\(sources.joined(separator: ","), privacy: .public)"
+        )
+    }
+
     /// A tap can fail right after a device change while the HAL re-routes the
     /// app; retry a few times instead of leaving the app at its native level.
     private func scheduleRetryIfNeeded() {
-        guard !failedSourceIDs.isEmpty else {
+        guard !failedSourceIDs.isEmpty || !failedDeviceUIDs.isEmpty else {
             retryAttempts = 0
             return
         }
@@ -189,41 +204,7 @@ final class AudioRouter {
         }
     }
 
-    private func sourceSpecs(for mode: Mode) -> [SynchronizedAudioOutputEngine.SourceSpec] {
-        let appSpecs = apps.map {
-            SynchronizedAudioOutputEngine.SourceSpec(id: Self.appSourceID($0.bundleIdentifier), kind: .app(processes: $0.processes), gain: $0.gain)
-        }
-        switch mode {
-        case .stopped: return []
-        case .appLevels: return appSpecs
-        case .multiOutput:
-            let excluded = apps.flatMap(\.processes)
-            return [.init(id: Self.globalSourceID, kind: .global(excluding: excluded), gain: 1)] + appSpecs
-        }
-    }
-
-    /// While adjusted apps play on the macOS output, follow it when it changes.
-    private func observeDefaultOutput(_ observes: Bool) {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        if observes, defaultOutputObserver == nil {
-            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-                Task { @MainActor [weak self] in _ = try? await self?.reconcile() }
-            }
-            if AudioObjectAddPropertyListenerBlock(system, &address, .main, listener) == noErr {
-                defaultOutputObserver = listener
-            }
-        } else if !observes, let observer = defaultOutputObserver {
-            AudioObjectRemovePropertyListenerBlock(system, &address, .main, observer)
-            defaultOutputObserver = nil
-        }
-    }
-
-    private func run<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+    func run<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
         await withCheckedContinuation { continuation in
             worker.async { continuation.resume(returning: work()) }
         }

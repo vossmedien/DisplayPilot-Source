@@ -92,6 +92,30 @@ extension SettingsView {
                 .padding(.horizontal, 12)
             }
 
+            HotKeySettingsRow(
+                action: .switchAudioOutput,
+                shortcut: Binding(
+                    get: { hotKeyStore.switchAudioOutputShortcut },
+                    set: { hotKeyStore.setShortcut($0, for: .switchAudioOutput) }
+                )
+            )
+
+            HotKeySettingsRow(
+                action: .toggleMicrophoneMute,
+                shortcut: Binding(
+                    get: { hotKeyStore.toggleMicrophoneMuteShortcut },
+                    set: { hotKeyStore.setShortcut($0, for: .toggleMicrophoneMute) }
+                )
+            )
+
+            HotKeySettingsRow(
+                action: .pastePlainText,
+                shortcut: Binding(
+                    get: { hotKeyStore.pastePlainTextShortcut },
+                    set: { hotKeyStore.setShortcut($0, for: .pastePlainText) }
+                )
+            )
+
             HStack {
                 Spacer()
 

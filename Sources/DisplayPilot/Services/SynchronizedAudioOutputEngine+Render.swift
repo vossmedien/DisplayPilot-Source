@@ -16,7 +16,7 @@ extension SynchronizedAudioOutputEngine {
     }
 
     /// Real-time: never allocates, locks or logs.
-    private static func render(_ sink: Sink, master: GainBox, into output: UnsafeMutablePointer<AudioBufferList>) {
+    static func render(_ sink: Sink, master: GainBox, into output: UnsafeMutablePointer<AudioBufferList>) {
         let buffers = UnsafeMutableAudioBufferListPointer(output)
         for buffer in buffers {
             guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }

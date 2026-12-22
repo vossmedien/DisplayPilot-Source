@@ -14,6 +14,10 @@ struct ScreenTextCaptureToastContent: Equatable, Sendable {
         )
     }
 
+    static func notice(title: String, message: String) -> ScreenTextCaptureToastContent {
+        ScreenTextCaptureToastContent(title: title, preview: message, detail: "", isSensitive: false)
+    }
+
     static func make(text: String, characterCount: Int, isSensitive: Bool) -> ScreenTextCaptureToastContent {
         if isSensitive {
             return ScreenTextCaptureToastContent(
@@ -59,6 +63,10 @@ private final class ScreenTextCaptureToastModel: ObservableObject {
 
     func showFailure(title: String, message: String) {
         content = .failure(title: title, message: message)
+    }
+
+    func showNotice(title: String, message: String) {
+        content = .notice(title: title, message: message)
     }
 
     func update(text: String, characterCount: Int, isSensitive: Bool) {
@@ -142,6 +150,19 @@ final class ScreenTextCaptureToastPanelController {
     func showFailure(title: String, message: String) {
         model.showFailure(title: title, message: message)
         present(for: 6, label: "\(title). \(message)")
+    }
+
+    func showNotice(title: String, message: String) {
+        model.showNotice(title: title, message: message)
+        present(for: 2, label: "\(title). \(message)")
+    }
+
+    func announce(_ text: String) {
+        NSAccessibility.post(
+            element: panel,
+            notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]
+        )
     }
 
     private func present(for seconds: Double, label: String) {

@@ -28,7 +28,8 @@ extension AppDelegate {
 
     func activeBuiltInHotKeys() -> [(action: HotKeyAction, shortcut: AppHotKey)] {
         hotKeyStore.shortcutsByAction.filter { entry in
-            switch entry.action {
+            guard !entry.shortcut.isUnassigned else { return false }
+            return switch entry.action {
             case .displayToggle, .brightnessReset, .displayArrangement:
                 isCoreFeatureEnabled(.displayControl)
             case .snapHUD:
@@ -40,6 +41,8 @@ extension AppDelegate {
             case .quickPanel:
                 isCoreFeatureEnabled(.quickPanel) &&
                     container.settingsStore.settings.commandPalette.isQuickPanelEnabled
+            case .switchAudioOutput, .toggleMicrophoneMute, .pastePlainText:
+                true
             }
         }
     }
